@@ -1,5 +1,6 @@
 import { log, safeError } from "./log";
-import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "./mini-api";
+import { listAllProducts } from "./catalog";
+import { openInChat, openMiniSession, publicCatalog, requestInvoice, type MiniDeps } from "./mini-api";
 import type { Repo } from "./repo";
 import { readInitData } from "./webapp-auth";
 
@@ -14,17 +15,39 @@ const CSP = [
   "object-src 'none'",
 ].join("; ");
 
-const FILES: Record<string, { name: string; type: string; cache: string }> = {
-  "/app": { name: "app/index.html", type: "text/html; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/": { name: "app/index.html", type: "text/html; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/app.css": { name: "app/app.css", type: "text/css; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/app.js": { name: "app/app.js", type: "text/javascript; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/media/brand-cover.jpg": { name: "brand-cover.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/marcus-photo.jpg": { name: "marcus-photo.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/pixelverse-cover.jpg": { name: "pixelverse-cover.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/pixelverse-tv.jpg": { name: "pixelverse-tv.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
+type AssetFile = { name: string; type: string; cache: string };
+
+const PAGE_CACHE = "no-cache, no-store, must-revalidate";
+const IMAGE_CACHE = "public, max-age=3600";
+const FONT_CACHE = "public, max-age=604800";
+
+function jpeg(name: string): AssetFile {
+  return { name, type: "image/jpeg", cache: IMAGE_CACHE };
+}
+
+function font(name: string): AssetFile {
+  return { name: `fonts/${name}`, type: "font/woff2", cache: FONT_CACHE };
+}
+
+const FILES: Record<string, AssetFile> = {
+  "/app": { name: "app/index.html", type: "text/html; charset=utf-8", cache: PAGE_CACHE },
+  "/app/": { name: "app/index.html", type: "text/html; charset=utf-8", cache: PAGE_CACHE },
+  "/app/app.css": { name: "app/app.css", type: "text/css; charset=utf-8", cache: PAGE_CACHE },
+  "/app/app.js": { name: "app/app.js", type: "text/javascript; charset=utf-8", cache: PAGE_CACHE },
+  "/media/brand-cover.jpg": jpeg("brand-cover.jpg"),
+  "/media/marcus-photo.jpg": jpeg("marcus-photo.jpg"),
+  "/media/pixelverse-tv.jpg": jpeg("pixelverse-tv.jpg"),
   "/media/press-start-2p.woff2": { name: "press-start-2p.woff2", type: "font/woff2", cache: "public, max-age=86400" },
+  "/media/fonts/inter-latin.woff2": font("inter-latin.woff2"),
+  "/media/fonts/inter-cyrillic.woff2": font("inter-cyrillic.woff2"),
+  "/media/fonts/oswald-latin.woff2": font("oswald-latin.woff2"),
+  "/media/fonts/oswald-cyrillic.woff2": font("oswald-cyrillic.woff2"),
 };
+
+// Обложки курсов берутся из каталога: новый курс не требует правок здесь.
+for (const product of listAllProducts()) {
+  FILES[`/media/${product.coverFile}`] = jpeg(product.coverFile);
+}
 
 export interface AppAssets {
   fetch(request: Request): Promise<Response>;
@@ -65,7 +88,7 @@ function field(body: Record<string, unknown>, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-async function serveAsset(assets: AppAssets, file: { name: string; type: string; cache: string }): Promise<Response> {
+async function serveAsset(assets: AppAssets, file: AssetFile): Promise<Response> {
   const upstream = await assets.fetch(new Request(`https://assets.local/${file.name}`));
   if (!upstream.ok) return new Response("not found", { status: 404 });
   const headers = new Headers();
@@ -83,6 +106,9 @@ export async function handleAppRequest(request: Request, hooks: AppHooks): Promi
   const url = new URL(request.url);
   const file = FILES[url.pathname];
   if (request.method === "GET" && file) return serveAsset(hooks.assets, file);
+  if (request.method === "GET" && url.pathname === "/api/catalog") {
+    return Response.json({ ok: true, ...publicCatalog() }, { headers: { "cache-control": "public, max-age=60" } });
+  }
   if (url.pathname !== "/api/session" && url.pathname !== "/api/invoice" && url.pathname !== "/api/open") {
     return null;
   }

@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { handleAppRequest } from "../src/mini-http";
-import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "../src/mini-api";
+import { getProduct } from "../src/catalog";
+import { openInChat, openMiniSession, publicCatalog, requestInvoice, type MiniDeps } from "../src/mini-api";
 import { readInitData } from "../src/webapp-auth";
 import { MemoryRepo } from "./memory-repo";
 
@@ -43,55 +44,45 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
 }
 
 describe("mini app copy", () => {
-  it("keeps the two home lines, the real photo, and the course points", () => {
+  it("renders the Kinozal showcase from the catalog and keeps the page CSP-safe", () => {
     const html = readFileSync("assets/app/index.html", "utf8");
     const js = readFileSync("assets/app/app.js", "utf8");
     const css = readFileSync("assets/app/app.css", "utf8");
-    const ui = `${html}\n${js}\n${css}`;
-    const home = html.split('id="course"')[0] ?? html;
-    const greeting = html.replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, "");
-    expect(greeting).toContain("Привет, я Markus Brown 👋");
-    expect(greeting).toContain("ИИ не магия, а суперсила.");
-    expect(greeting).toContain("Забирай свою 🔥");
-    expect(greeting).toContain("Курсы 🚀");
-    expect(css).toContain(".home-line");
-    expect(css).not.toMatch(/\.courses\s*\{[^}]*font-size:\s*16px/);
-    expect(home).not.toContain("990");
-    expect(html).toContain("marcus-photo.jpg");
-    expect(html).toContain("pixelverse-tv.jpg");
-    expect(html).not.toContain("pixelated");
-    expect(ui).not.toContain("сезон коротких серий");
-    expect(ui).not.toContain("Добро пожаловать в мой мир ИИ");
-    expect(ui).not.toContain("anthropic");
-    expect(html).not.toContain("<video");
-    expect(html).toContain('id="sparks"');
-    expect(js).toContain("requestAnimationFrame");
-    expect(js).toContain("139, 92, 246");
-    expect(js).toContain("59, 130, 246");
-    expect(css).toContain("-webkit-backdrop-filter");
-    expect(css).toMatch(/\.home-line\s*\{[^}]*font-size:\s*18px/);
-    expect(css).toMatch(/white-space:\s*nowrap/);
-    expect(css).toMatch(/\.home-line\s*\{[^}]*font-weight:\s*800/);
-    expect(html).toContain("Своя мультстудия с телефона или с компьютера");
-    expect(html).toContain("Любой сериал на любую тему: твоя задумка, твои герои");
-    expect(html).toContain("Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok");
-    expect(html).toContain("Бренды и интеграции, когда сериал узнают");
-    expect(html).toContain("Свои продукты и мультики на заказ");
-    expect(html).toContain("Рисовать и программировать не нужно. Хватит телефона или компьютера.");
-    expect(html).toContain("Я никогда не работал с ИИ — у меня получится?");
-    expect(html).toContain("Да. Курс очень подробный и рассчитан на новичков: всё разобрано пошагово, с готовыми промтами. Даже если ты ни разу не открывал нейросети, сможешь повторить и сделать свой мульт.");
-    expect(html).toContain("Нужен ли мощный компьютер?");
-    expect(html).toContain("Нет. Всё делается с телефона или с обычного ПК.");
-    expect(html).toContain("Что я получу после оплаты?");
-    expect(html).toContain("Материалы курса придут сразу в этот чат с ботом. Они останутся у тебя, можно проходить в своём темпе.");
-    expect(css).toContain("border-radius: 22px");
-    expect(html).toContain("Купить за 990 ⭐");
-    expect(html).toContain("Открыть в чате");
-    expect(html).toContain("Ты готов погрузиться в мир ИИ?");
-    expect(html).toContain("0. Как всё устроено");
-    expect(js).toContain("openInvoice");
-    expect(js).not.toContain("file_id");
+    // style-src 'self' blocks inline style attributes, so the page has none.
+    expect(html).not.toMatch(/\sstyle=/);
     expect(html).not.toContain("<a ");
+    expect(html).not.toContain("fonts.googleapis.com");
+    expect(css).toContain("/media/fonts/oswald-cyrillic.woff2");
+    expect(css).toContain("/media/fonts/inter-cyrillic.woff2");
+    expect(css).toContain("prefers-reduced-motion");
+    expect(js).toContain("/api/catalog");
+    expect(js).toContain("openInvoice");
+    expect(js).not.toContain("innerHTML");
+    expect(js).not.toContain("file_id");
+    // Курс-специфичный текст живёт в каталоге, а не в вёрстке.
+    expect(`${html}${js}`).not.toContain("Мультстудия в кармане");
+  });
+
+  it("shows only visible courses with real prices and the approved course copy", () => {
+    const catalog = publicCatalog();
+    expect(catalog.products.map((product) => product.id)).toEqual(["pixelverse"]);
+    const pixel = catalog.products[0];
+    expect(pixel).toMatchObject({ id: "pixelverse", priceStars: 990, name: "Pixel Verse" });
+    expect(pixel?.subtitle).toBe("Мультстудия в кармане");
+    expect(pixel?.modules).toHaveLength(10);
+    const copy = JSON.stringify(pixel);
+    expect(copy).toContain("Своя мультстудия с телефона или с компьютера");
+    expect(copy).toContain("Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok");
+    expect(copy).toContain("Я никогда не работал с ИИ — у меня получится?");
+    expect(copy).toContain("Нет. Всё делается с телефона или с обычного ПК.");
+    expect(catalog.terms).toContain("/paysupport");
+    expect(catalog.brand.supportText).toContain("/paysupport");
+    expect(JSON.stringify(catalog)).not.toContain("aihost");
+  });
+
+  it("keeps the hidden course out of sale", () => {
+    const hidden = getProduct("aihost");
+    expect(hidden).toMatchObject({ hidden: true, priceStars: 999 });
   });
 });
 
@@ -215,5 +206,29 @@ describe("mini app http", () => {
     expect(invoice?.status).toBe(200);
     expect(await invoice?.json()).toEqual({ ok: true, owned: true });
     expect(calls).toEqual([]);
+  });
+
+  it("serves the public catalog, covers and fonts without init data", async () => {
+    const seen: string[] = [];
+    const hooks = {
+      assets: {
+        fetch: async (request: Request) => {
+          seen.push(new URL(request.url).pathname);
+          return new Response("x", { status: 200 });
+        },
+      },
+      runtime: () => ({ ...deps(new MemoryRepo()), token: TOKEN }),
+    };
+    const catalog = await handleAppRequest(new Request("https://bot.example/api/catalog"), hooks);
+    expect(catalog?.status).toBe(200);
+    const body = (await catalog?.json()) as { ok: boolean; products: { id: string }[] };
+    expect(body.ok).toBe(true);
+    expect(body.products.map((product) => product.id)).toEqual(["pixelverse"]);
+
+    const cover = await handleAppRequest(new Request("https://bot.example/media/pixelverse-cover.jpg"), hooks);
+    expect(cover?.headers.get("content-type")).toBe("image/jpeg");
+    const font = await handleAppRequest(new Request("https://bot.example/media/fonts/oswald-cyrillic.woff2"), hooks);
+    expect(font?.headers.get("content-type")).toBe("font/woff2");
+    expect(seen).toEqual(["/pixelverse-cover.jpg", "/fonts/oswald-cyrillic.woff2"]);
   });
 });

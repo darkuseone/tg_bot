@@ -4,7 +4,8 @@ import { buildInvoicePayload } from "./payload";
 import { priceForUser } from "./pricing";
 import type { Repo, StoredFile } from "./repo";
 import { parseStartPayload } from "./start";
-import { FILE_CAPTIONS } from "./texts";
+import { BRAND, type Showcase } from "./showcase";
+import { FILE_CAPTIONS, TERMS_TEXT } from "./texts";
 import type { WebAppIdentity } from "./webapp-auth";
 
 export interface MiniDeps {
@@ -25,6 +26,30 @@ export interface MiniProductState {
 export interface MiniSession {
   focusProductId: string | null;
   products: MiniProductState[];
+}
+
+export interface CatalogCard extends Showcase {
+  id: string;
+  priceStars: number;
+}
+
+export interface PublicCatalog {
+  brand: typeof BRAND;
+  terms: string;
+  products: CatalogCard[];
+}
+
+// Витрина без данных покупателя: её можно показать до входа и закешировать.
+export function publicCatalog(): PublicCatalog {
+  return {
+    brand: BRAND,
+    terms: TERMS_TEXT,
+    products: listVisibleProducts().map((product) => ({
+      ...product.showcase,
+      id: product.id,
+      priceStars: product.priceStars,
+    })),
+  };
 }
 
 export type InvoiceResult = { ok: true; owned: true } | { ok: true; url: string } | { ok: false; error: string };

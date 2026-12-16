@@ -11,6 +11,7 @@ import {
   PIXEL_THANKS,
   STAR_PRICE,
 } from "./texts";
+import { AIHOST_SHOWCASE, PIXELVERSE_SHOWCASE, type Showcase } from "./showcase";
 
 export interface Product {
   id: string;
@@ -33,9 +34,11 @@ export interface Product {
     thanks: string;
   };
   fileCaptions: string[];
+  showcase: Showcase;
 }
 
-// Новый продукт: добавь объект сюда (hidden: true, пока не готов) и загрузи файлы командой /setfiles.
+// Новый продукт: добавь объект сюда (hidden: true, пока не готов), опиши витрину в showcase.ts
+// и загрузи файлы командой /setfiles. Порядок здесь = порядок карточек в Mini App.
 const PRODUCTS: Product[] = [
   {
     id: "pixelverse",
@@ -58,6 +61,34 @@ const PRODUCTS: Product[] = [
       thanks: PIXEL_THANKS,
     },
     fileCaptions: FILE_CAPTIONS,
+    showcase: PIXELVERSE_SHOWCASE,
+  },
+  {
+    id: "aihost",
+    button: "🎬 Мульты с ИИ-ведущим",
+    title: "Мульты с ИИ-ведущим",
+    hidden: true,
+    priceStars: 999,
+    invoiceTitle: "Мульты с ИИ-ведущим",
+    invoiceDescription:
+      "Курс: как делать рисованные мульты со своим ведущим через Claude Code. Методичка RU + EN и шаблон проекта.",
+    invoiceLabel: "Курс",
+    coverSlot: "aihost",
+    coverFile: "aihost-cover.jpg",
+    screens: {
+      home: AIHOST_SHOWCASE.lead,
+      inside: "",
+      benefits: "",
+      money: "",
+      faq: "",
+      checkout: "",
+      thanks: `Готово! Курс «Мульты с ИИ-ведущим» уже здесь 🎉
+Лови файлы ниже: методичку на русском и английском и шаблон проекта.
+Файлы всегда можно скачать заново: /mycourse
+Вопросы по оплате: /paysupport`,
+    },
+    fileCaptions: ["Методичка (RU)", "Методичка (EN)", "Шаблон проекта"],
+    showcase: AIHOST_SHOWCASE,
   },
 ];
 
