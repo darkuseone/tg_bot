@@ -3,83 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f0e10" />
+    <meta name="theme-color" content="#121110" />
     <title>Markus Brown</title>
-    <link rel="preload" href="/fonts/unbounded-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/app/app.css?v=2026121601" />
+    <link rel="preload" href="/media/fonts/oswald-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/media/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/app/app.css?v=kinozal-1" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
-    <div class="ambient" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span></div>
-    <div class="grain" aria-hidden="true"></div>
-
+    <div class="projector" aria-hidden="true"></div>
     <main>
-      <section id="home" class="screen">
-        <header class="brand rise" style="--d: 0">
-          <img class="portrait" src="/media/marcus-photo.jpg" alt="Markus Brown" width="56" height="56" />
-          <div>
-            <p class="brand-name">Markus Brown</p>
-            <p class="brand-sub">Курсы: мульты с нейросетью</p>
-          </div>
+      <section id="home" class="view">
+        <header class="bar">
+          <img class="avatar" id="brand-photo" src="/media/marcus-photo.jpg" alt="" />
+          <span class="bar-text">
+            <span class="bar-name" id="brand-name">Markus Brown</span>
+            <span class="bar-role" id="brand-role"></span>
+          </span>
+          <button type="button" class="chip-button" id="my-button">Мои покупки</button>
         </header>
 
-        <div class="greeting rise" style="--d: 1">
-          <p class="home-line">Привет, я Markus Brown&nbsp;👋</p>
-          <p class="home-line display">ИИ не магия, а <span class="accent-word">суперсила</span>.</p>
-          <p class="home-line">Забирай свою&nbsp;🔥 Курсы&nbsp;🚀</p>
+        <div class="hero-copy">
+          <span class="kicker" id="studio-kicker"></span>
+          <h1 class="display" id="brand-headline"></h1>
+          <p class="intro" id="brand-intro"></p>
         </div>
 
-        <div class="catalog" id="catalog" aria-live="polite"></div>
+        <div class="reel" id="reel" role="list" aria-label="Курсы"></div>
+        <div class="dots" id="dots" aria-hidden="true"></div>
 
-        <footer class="foot rise" style="--d: 6">
-          <button type="button" class="link" data-open="terms">Условия</button>
-          <span aria-hidden="true">·</span>
-          <button type="button" class="link" data-open="support">Поддержка</button>
-        </footer>
+        <p class="soon" id="soon"></p>
+
+        <nav class="links">
+          <button type="button" class="link" data-sheet="terms">Условия</button>
+          <button type="button" class="link" data-sheet="support">Помощь с оплатой</button>
+        </nav>
         <p id="preview" class="preview" hidden>Открой в Telegram, чтобы оплатить.</p>
       </section>
 
-      <section id="product" class="screen" hidden>
-        <div class="hero" id="hero">
-          <video id="hero-video" muted playsinline loop preload="metadata" hidden></video>
-          <img id="hero-img" alt="" />
-          <div class="hero-scrim"></div>
-          <button type="button" class="back" id="back" aria-label="Назад">‹</button>
-          <div class="hero-copy">
-            <span class="kicker" id="p-kicker"></span>
-            <h1 id="p-name"></h1>
-            <p class="tagline" id="p-tagline"></p>
-            <div class="chips" id="p-chips"></div>
+      <section id="course" class="view" hidden>
+        <div class="poster">
+          <img class="poster-img" id="c-cover" alt="" />
+          <div class="poster-fade"></div>
+          <button type="button" class="back" id="back" aria-label="Назад">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="poster-copy">
+            <span class="kicker" id="c-kicker"></span>
+            <h1 class="display" id="c-name"></h1>
+            <span class="poster-sub" id="c-subtitle"></span>
           </div>
         </div>
-        <div id="sections"></div>
-        <div class="support-card">
-          <p><strong>Вопрос по оплате или курсу?</strong></p>
-          <p>Напиши боту команду /paysupport — ответим в течение 24 часов. Поддержка Telegram (@botsupport) с покупками в этом боте не помогает.</p>
-          <button type="button" class="link" data-open="terms">Условия покупки</button>
-        </div>
+        <div class="body" id="c-body"></div>
       </section>
     </main>
 
-    <div class="paydock" id="paydock" hidden>
-      <p class="pay-line" id="pay-line"></p>
-      <label class="consent" id="consent-row">
-        <input type="checkbox" id="consent" />
-        <span>Я прочитал(а) и принимаю <button type="button" class="link" data-open="terms">условия</button></span>
-      </label>
-      <button type="button" class="pay" id="pay">Купить</button>
-      <button type="button" class="pay owned" id="open-chat" hidden>Прислать в чат</button>
+    <div class="dock" id="dock" hidden>
+      <span class="dock-price">
+        <span class="dock-stars" id="dock-stars"></span>
+        <span class="dock-note" id="dock-note"></span>
+      </span>
+      <button type="button" class="buy" id="pay">Купить курс</button>
+      <button type="button" class="buy" id="open-chat" hidden>Получить файлы в чат</button>
     </div>
 
-    <div class="sheet-wrap" id="sheet" hidden>
+    <div class="sheet-layer" id="sheet-layer" hidden>
+      <button type="button" class="sheet-scrim" id="sheet-scrim" aria-label="Закрыть"></button>
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-        <h2 id="sheet-title"></h2>
-        <div id="sheet-body"></div>
-        <button type="button" class="pay" id="sheet-close">Понятно</button>
+        <span class="sheet-grip" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="sheet-title"></h2>
+        <div class="sheet-body" id="sheet-body"></div>
+        <button type="button" class="buy ghost" id="sheet-close">Закрыть</button>
       </div>
     </div>
 
     <p id="toast" class="toast" hidden role="status"></p>
-    <script src="/app/app.js?v=2026121601"></script>
+    <script src="/app/app.js?v=kinozal-1"></script>
   </body>
 </html>

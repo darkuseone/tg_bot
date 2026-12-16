@@ -1,5 +1,5 @@
 import { FILE_CAPTIONS, INVOICE_DESCRIPTION, INVOICE_TITLE, PIXEL_THANKS, STAR_PRICE } from "./texts";
-import { PIXEL_SHOWCASE, TOON_SHOWCASE, type Showcase } from "./showcase";
+import { AIHOST_SHOWCASE, PIXELVERSE_SHOWCASE, type Showcase } from "./showcase";
 
 export interface Product {
   id: string;
@@ -29,8 +29,23 @@ export const TOON_THANKS = `Готово! Добро пожаловать 🎬
 Обновления курса бесплатные: когда выйдет новая версия, напишу сюда.
 Повторно скачать — /mycourse. Вопрос по оплате — /paysupport.`;
 
-// Новый продукт: добавь объект сюда (hidden: true, пока не готов), витрину — в showcase.ts, файлы — /setfiles.
+// Порядок здесь = порядок карточек в Mini App. Новый продукт: добавь объект сюда (hidden: true, пока не готов), витрину — в showcase.ts, файлы — /setfiles.
 const PRODUCTS: Product[] = [
+  {
+    id: "pixelverse",
+    button: "👾 PIXEL VERSE",
+    title: "PIXEL VERSE · Мультстудия в кармане",
+    hidden: false,
+    priceStars: STAR_PRICE,
+    invoiceTitle: INVOICE_TITLE,
+    invoiceDescription: INVOICE_DESCRIPTION,
+    invoiceLabel: "Курс",
+    coverSlot: "pixelverse",
+    delivery: "files",
+    thanks: PIXEL_THANKS,
+    fileCaptions: FILE_CAPTIONS,
+    showcase: PIXELVERSE_SHOWCASE,
+  },
   {
     id: "toon",
     button: "🎬 Мульты с ИИ-ведущим",
@@ -45,22 +60,7 @@ const PRODUCTS: Product[] = [
     delivery: "personal",
     thanks: TOON_THANKS,
     fileCaptions: ["Курс «Мульты с ИИ-ведущим» — RU + EN, шаблон, промпты"],
-    showcase: TOON_SHOWCASE,
-  },
-  {
-    id: "pixelverse",
-    button: "👾 PIXEL VERSE",
-    title: "PIXEL VERSE · Мультстудия в кармане",
-    hidden: false,
-    priceStars: STAR_PRICE,
-    invoiceTitle: INVOICE_TITLE,
-    invoiceDescription: INVOICE_DESCRIPTION,
-    invoiceLabel: "Курс",
-    coverSlot: "pixelverse",
-    delivery: "files",
-    thanks: PIXEL_THANKS,
-    fileCaptions: FILE_CAPTIONS,
-    showcase: PIXEL_SHOWCASE,
+    showcase: AIHOST_SHOWCASE,
   },
 ];
 
@@ -78,13 +78,4 @@ export function getProduct(id: string): Product | undefined {
 
 export function productIds(): string[] {
   return PRODUCTS.map((product) => product.id);
-}
-
-/** What the mini app may see: no file ids, no internal fields. */
-export function publicCatalog() {
-  return listVisibleProducts().map((product) => ({
-    id: product.id,
-    priceStars: product.priceStars,
-    ...product.showcase,
-  }));
 }

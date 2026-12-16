@@ -4,7 +4,8 @@ import { buildInvoicePayload } from "./payload";
 import { priceForUser } from "./pricing";
 import type { Repo, StoredFile } from "./repo";
 import { parseStartPayload } from "./start";
-import { FILE_CAPTIONS } from "./texts";
+import { BRAND, type Showcase } from "./showcase";
+import { FILE_CAPTIONS, TERMS_TEXT } from "./texts";
 import type { WebAppIdentity } from "./webapp-auth";
 import { sendPersonalCopy } from "./delivery";
 import type { FileIO } from "./telegram-files";
@@ -29,6 +30,30 @@ export interface MiniProductState {
 export interface MiniSession {
   focusProductId: string | null;
   products: MiniProductState[];
+}
+
+export interface CatalogCard extends Showcase {
+  id: string;
+  priceStars: number;
+}
+
+export interface PublicCatalog {
+  brand: typeof BRAND;
+  terms: string;
+  products: CatalogCard[];
+}
+
+// Витрина без данных покупателя: её можно показать до входа и закешировать.
+export function publicCatalog(): PublicCatalog {
+  return {
+    brand: BRAND,
+    terms: TERMS_TEXT,
+    products: listVisibleProducts().map((product) => ({
+      ...product.showcase,
+      id: product.id,
+      priceStars: product.priceStars,
+    })),
+  };
 }
 
 export type InvoiceResult = { ok: true; owned: true } | { ok: true; url: string } | { ok: false; error: string };
@@ -86,6 +111,10 @@ export async function requestInvoice(
   const product = getProduct(productId);
   if (!product || product.hidden) return { ok: false, error: "Этого продукта нет." };
   if (await deps.repo.hasActivePurchase(identity.id, product.id)) return { ok: true, owned: true };
+  // Не продаём, пока автор не загрузил файлы (/setfiles): иначе покупатель заплатит и ничего не получит.
+  if ((await deps.repo.listProductFiles(product.id)).length === 0) {
+    return { ok: false, error: "Курс скоро появится в продаже." };
+  }
   const amount = priceForUser({
     publicPrice: product.priceStars,
     userId: identity.id,

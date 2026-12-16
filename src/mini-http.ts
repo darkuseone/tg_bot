@@ -1,10 +1,8 @@
 import { log, safeError } from "./log";
-import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "./mini-api";
+import { openInChat, openMiniSession, publicCatalog, requestInvoice, type MiniDeps } from "./mini-api";
 import type { Repo } from "./repo";
 import type { FileIO } from "./telegram-files";
 import { readInitData } from "./webapp-auth";
-import { publicCatalog } from "./catalog";
-import { TERMS_LINES } from "./texts";
 
 const CSP = [
   "default-src 'self'",
@@ -38,29 +36,15 @@ const MEDIA = [
   "pixelverse-cover.jpg",
   "pixelverse-tv.jpg",
   "press-start-2p.woff2",
-  "grain.png",
   "toon-cover.jpg",
-  "toon-hero.mp4",
-  "toon-hero.jpg",
-  "toon-ex1.mp4",
-  "toon-ex1.jpg",
-  "toon-ex2.mp4",
-  "toon-ex2.jpg",
-  "toon-ex3.mp4",
-  "toon-ex3.jpg",
 ];
 for (const name of MEDIA) {
   const ext = name.split(".").pop() ?? "";
   const type = MEDIA_TYPES[ext] ?? "application/octet-stream";
   FILES[`/media/${name}`] = { name, type, cache: ext === "mp4" || ext === "woff2" ? MEDIA_CACHE : IMAGE_CACHE };
 }
-for (const name of [
-  "unbounded-cyrillic-wght-normal.woff2",
-  "unbounded-latin-wght-normal.woff2",
-  "manrope-cyrillic-wght-normal.woff2",
-  "manrope-latin-wght-normal.woff2",
-]) {
-  FILES[`/fonts/${name}`] = { name: `fonts/${name}`, type: "font/woff2", cache: MEDIA_CACHE };
+for (const name of ["inter-latin.woff2", "inter-cyrillic.woff2", "oswald-latin.woff2", "oswald-cyrillic.woff2"]) {
+  FILES[`/media/fonts/${name}`] = { name: `fonts/${name}`, type: "font/woff2", cache: MEDIA_CACHE };
 }
 
 export interface AppAssets {
@@ -136,8 +120,8 @@ export async function handleAppRequest(request: Request, hooks: AppHooks): Promi
   if (request.method === "GET" && file) return serveAsset(hooks.assets, file, request);
   if (request.method === "GET" && url.pathname === "/api/catalog") {
     return Response.json(
-      { ok: true, products: publicCatalog(), terms: TERMS_LINES },
-      { headers: { "cache-control": "no-cache" } },
+      { ok: true, ...publicCatalog() },
+      { headers: { "cache-control": "public, max-age=60" } },
     );
   }
   if (url.pathname !== "/api/session" && url.pathname !== "/api/invoice" && url.pathname !== "/api/open") {

@@ -173,7 +173,7 @@ describe("start links and copy", () => {
     expect(TERMS_TEXT).toContain("Цифровые продукты");
     expect(TERMS_TEXT).not.toMatch(/курс/i);
     expect(PAYSUPPORT_TEXT).toContain("/mycourse");
-    expect(listVisibleProducts().map((item) => item.button)).toEqual(["🎬 Мульты с ИИ-ведущим", "👾 PIXEL VERSE"]);
+    expect(listVisibleProducts().map((item) => item.button)).toEqual(["👾 PIXEL VERSE", "🎬 Мульты с ИИ-ведущим"]);
   });
 
   it("fits Telegram profile limits", () => {

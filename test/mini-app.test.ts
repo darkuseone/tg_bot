@@ -1,13 +1,12 @@
 import { createHmac } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { publicCatalog } from "../src/catalog";
-import { PIXEL_SHOWCASE } from "../src/showcase";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { handleAppRequest } from "../src/mini-http";
-import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "../src/mini-api";
+import { getProduct } from "../src/catalog";
+import { openInChat, openMiniSession, publicCatalog, requestInvoice, type MiniDeps } from "../src/mini-api";
 import { readInitData } from "../src/webapp-auth";
-import { MemoryRepo } from "./memory-repo";
 import { FakeIO } from "./fake-io";
+import { MemoryRepo } from "./memory-repo";
 
 const TOKEN = "test-token";
 const NOW = new Date("2026-10-31T00:00:00.000Z");
@@ -48,58 +47,48 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
 }
 
 describe("mini app copy", () => {
-  it("keeps the greeting and photo, renders products from the catalog, and asks for consent", () => {
+  it("renders the Kinozal showcase from the catalog and keeps the page CSP-safe", () => {
     const html = readFileSync("assets/app/index.html", "utf8");
     const js = readFileSync("assets/app/app.js", "utf8");
     const css = readFileSync("assets/app/app.css", "utf8");
-    const ui = `${html}\n${js}\n${css}`;
-    const greeting = html.replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, "");
-    expect(greeting).toContain("Привет, я Markus Brown 👋");
-    expect(greeting).toContain("ИИ не магия, а суперсила.");
-    expect(greeting).toContain("Забирай свою 🔥");
-    expect(greeting).toContain("Курсы 🚀");
-    expect(html).toContain("marcus-photo.jpg");
-    expect(html).not.toContain("990");
-    expect(html).toContain('id="consent"');
-    expect(html).toContain("@botsupport");
+    // style-src 'self' blocks inline style attributes, so the page has none.
+    expect(html).not.toMatch(/\sstyle=/);
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("fonts.googleapis.com");
+    expect(css).toContain("/media/fonts/oswald-cyrillic.woff2");
+    expect(css).toContain("/media/fonts/inter-cyrillic.woff2");
+    expect(css).toContain("prefers-reduced-motion");
     expect(js).toContain("/api/catalog");
     expect(js).toContain("openInvoice");
+    expect(js).not.toContain("innerHTML");
     expect(js).not.toContain("file_id");
-    expect(ui).not.toContain("anthropic");
-    expect(css).toContain("prefers-reduced-motion");
+    // Курс-специфичный текст живёт в каталоге, а не в вёрстке.
+    expect(`${html}${js}`).not.toContain("Мультстудия в кармане");
   });
 
-  it("keeps every PIXEL VERSE line in the shared showcase", () => {
-    const text = JSON.stringify(PIXEL_SHOWCASE);
-    for (const line of [
-      "Своя мультстудия с телефона или с компьютера",
-      "Любой сериал на любую тему: твоя задумка, твои герои",
-      "Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok",
-      "Бренды и интеграции, когда сериал узнают",
-      "Свои продукты и мультики на заказ",
-      "Рисовать и программировать не нужно. Хватит телефона или компьютера.",
-      "Я никогда не работал с ИИ — у меня получится?",
-      "Нет. Всё делается с телефона или с обычного ПК.",
-      "Материалы курса придут сразу в этот чат с ботом. Они останутся у тебя, можно проходить в своём темпе.",
-      "Ты готов погрузиться в мир ИИ?",
-      "Как всё устроено",
-    ]) {
-      expect(text).toContain(line);
-    }
-  });
-
-  it("publishes the catalog without file ids and with the right prices", () => {
+  it("shows only visible courses with real prices and the approved course copy", () => {
     const catalog = publicCatalog();
-    expect(catalog.map((p) => [p.id, p.priceStars])).toEqual([
-      ["toon", 999],
-      ["pixelverse", 990],
-    ]);
-    expect(JSON.stringify(catalog)).not.toMatch(/fileId|file_id|delivery/);
-    for (const product of catalog) {
-      for (const path of [product.cover, product.video].filter(Boolean)) {
-        expect(existsSync(`assets/${String(path).replace("/media/", "")}`)).toBe(true);
-      }
-    }
+    expect(catalog.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
+    const pixel = catalog.products[0];
+    expect(pixel).toMatchObject({ id: "pixelverse", priceStars: 990, name: "Pixel Verse" });
+    expect(pixel?.subtitle).toBe("Мультстудия в кармане");
+    expect(pixel?.modules).toHaveLength(10);
+    const copy = JSON.stringify(pixel);
+    expect(copy).toContain("Своя мультстудия с телефона или с компьютера");
+    expect(copy).toContain("Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok");
+    expect(copy).toContain("Я никогда не работал с ИИ — у меня получится?");
+    expect(copy).toContain("Нет. Всё делается с телефона или с обычного ПК.");
+    expect(catalog.terms).toContain("/paysupport");
+    expect(catalog.brand.supportText).toContain("/paysupport");
+    const toon = catalog.products[1];
+    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Мульты с ИИ-ведущим", cover: "/media/toon-cover.jpg" });
+    expect(toon?.costsNote).toContain("anthropic.com/supported-countries");
+    expect(JSON.stringify(catalog)).not.toMatch(/file_?id|fileId|wm\.json/i);
+  });
+
+  it("delivers the new course as a personal copy", () => {
+    expect(getProduct("toon")).toMatchObject({ hidden: false, priceStars: 999, delivery: "personal" });
+    expect(getProduct("pixelverse")).toMatchObject({ delivery: "files" });
   });
 });
 
@@ -120,11 +109,11 @@ describe("mini app api", () => {
   it("prices the invoice at 990 and at 1 star for the owner, and skips a second invoice", async () => {
     const repo = new MemoryRepo();
     const calls: { method: string; body: Record<string, unknown> }[] = [];
+    await repo.replaceProductFiles("pixelverse", [{ fileId: "f", fileName: "course.pdf", caption: "Курс", kind: "document" }]);
     const api = deps(repo, calls);
     const buyer = { id: 7, username: "buyer", firstName: "Покупатель", startParam: "tiktok" };
     const session = await openMiniSession(api, buyer);
-    expect(session.products.find((p) => p.id === "pixelverse")).toMatchObject({ invoiceStars: 990, owned: false });
-    expect(session.products.find((p) => p.id === "toon")).toMatchObject({ invoiceStars: 999, owned: false });
+    expect(session.products[0]).toMatchObject({ id: "pixelverse", invoiceStars: 990, owned: false });
     expect(repo.users.get(7)?.source).toBe("tiktok");
     const link = await requestInvoice(api, buyer, "pixelverse");
     expect(link).toEqual({ ok: true, url: "https://t.me/$invoice" });
@@ -154,6 +143,14 @@ describe("mini app api", () => {
     expect(calls).toHaveLength(before);
   });
 
+  it("does not sell a course before its files are uploaded", async () => {
+    const repo = new MemoryRepo();
+    const calls: { method: string; body: Record<string, unknown> }[] = [];
+    const buyer = { id: 7, username: null, firstName: null, startParam: null };
+    expect(await requestInvoice(deps(repo, calls), buyer, "toon")).toEqual({ ok: false, error: "Курс скоро появится в продаже." });
+    expect(calls).toEqual([]);
+  });
+
   it("sends course files to the chat without exposing file ids", async () => {
     const repo = new MemoryRepo();
     await repo.replaceProductFiles("pixelverse", [
@@ -174,9 +171,8 @@ describe("mini app api", () => {
     const identity = { id: 7, username: null, firstName: null, startParam: "pixelverse_youtube" };
     const session = await openMiniSession(deps(repo), identity);
     expect(session.focusProductId).toBe("pixelverse");
-    const pixel = session.products.find((p) => p.id === "pixelverse");
-    expect(pixel?.owned).toBe(true);
-    expect(pixel?.files).toEqual(["Курс"]);
+    expect(session.products[0]?.owned).toBe(true);
+    expect(session.products[0]?.files).toEqual(["Курс"]);
     expect(JSON.stringify(session)).not.toContain("secret-file");
     const opened = await openInChat(deps(repo, calls), identity, "pixelverse");
     expect(opened).toEqual({ ok: true, count: 1 });
@@ -225,5 +221,29 @@ describe("mini app http", () => {
     expect(invoice?.status).toBe(200);
     expect(await invoice?.json()).toEqual({ ok: true, owned: true });
     expect(calls).toEqual([]);
+  });
+
+  it("serves the public catalog, covers and fonts without init data", async () => {
+    const seen: string[] = [];
+    const hooks = {
+      assets: {
+        fetch: async (request: Request) => {
+          seen.push(new URL(request.url).pathname);
+          return new Response("x", { status: 200 });
+        },
+      },
+      runtime: () => ({ ...deps(new MemoryRepo()), token: TOKEN }),
+    };
+    const catalog = await handleAppRequest(new Request("https://bot.example/api/catalog"), hooks);
+    expect(catalog?.status).toBe(200);
+    const body = (await catalog?.json()) as { ok: boolean; products: { id: string }[] };
+    expect(body.ok).toBe(true);
+    expect(body.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
+
+    const cover = await handleAppRequest(new Request("https://bot.example/media/pixelverse-cover.jpg"), hooks);
+    expect(cover?.headers.get("content-type")).toBe("image/jpeg");
+    const font = await handleAppRequest(new Request("https://bot.example/media/fonts/oswald-cyrillic.woff2"), hooks);
+    expect(font?.headers.get("content-type")).toBe("font/woff2");
+    expect(seen).toEqual(["/pixelverse-cover.jpg", "/fonts/oswald-cyrillic.woff2"]);
   });
 });
