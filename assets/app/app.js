@@ -233,26 +233,16 @@ function renderCourse(product) {
     parts.push(ticks(product.outcomes));
   }
 
+  const audience = Array.isArray(product.audience) ? product.audience : product.audience ? [product.audience] : [];
+  if (audience.length) {
+    parts.push(section("Для кого курс"));
+    parts.push(ticks(audience));
+  }
+
   if (Array.isArray(product.money) && product.money.length) {
     parts.push(section("Как монетизировать"));
     parts.push(ticks(product.money));
-  }
-
-  if (product.audience) {
-    parts.push(section("Для кого"));
-    parts.push(el("p", "text", product.audience));
-  }
-
-  if (Array.isArray(product.costs) && product.costs.length) {
-    parts.push(section("Что понадобится в месяц"));
-    const costs = el("div", "costs");
-    for (const cost of product.costs) {
-      const row = el("div", "cost");
-      row.append(el("span", "", cost.label), el("span", "", cost.value));
-      costs.append(row);
-    }
-    parts.push(costs);
-    if (product.costsNote) parts.push(el("p", "fine", product.costsNote));
+    if (product.moneyNote) parts.push(el("p", "fine", product.moneyNote));
   }
 
   if (Array.isArray(product.faq) && product.faq.length) {
