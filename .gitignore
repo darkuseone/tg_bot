@@ -7,3 +7,5 @@ coverage/
 *.log
 worker-configuration.d.ts
 .preview-catalog.json
+backups/
+course/
