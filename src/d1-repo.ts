@@ -1,4 +1,4 @@
-import type { ChargeRecord, PurchaseRow, Repo, SessionRow, Stats } from "./repo";
+import type { ChargeRecord, FileKind, PurchaseRow, Repo, SessionRow, Stats } from "./repo";
 
 function constraintKind(error: unknown): "charge" | "active" | null {
   const text = error instanceof Error ? error.message : String(error);
@@ -181,7 +181,7 @@ export function createD1Repo(db: D1Database): Repo {
         fileId: row.file_id,
         fileName: row.file_name,
         caption: row.caption,
-        kind: row.kind === "video" ? "video" : "document",
+        kind: (["video", "base", "manifest"].includes(row.kind) ? row.kind : "document") as FileKind,
       }));
     },
     async replaceProductFiles(productId, files) {
@@ -261,7 +261,58 @@ export function createD1Repo(db: D1Database): Repo {
       };
       return stats;
     },
-    async enqueueBroadcast(text, createdBy, now) {
+    async countBuyers(productId) {
+      const row = await db
+        .prepare(`SELECT COUNT(DISTINCT user_id) AS n FROM purchases WHERE product = ? AND refunded = 0`)
+        .bind(productId)
+        .first<{ n: number }>();
+      return row?.n ?? 0;
+    },
+    async getPersonalFile(userId, productId, version) {
+      const row = await db
+        .prepare(`SELECT file_id FROM personal_files WHERE user_id = ? AND product = ? AND version = ?`)
+        .bind(userId, productId, version)
+        .first<{ file_id: string }>();
+      return row?.file_id ?? null;
+    },
+    async savePersonalFile(userId, productId, version, fileId, now) {
+      await db
+        .prepare(
+          `INSERT INTO personal_files (user_id, product, version, file_id, created_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, product, version) DO UPDATE SET file_id = excluded.file_id, created_at = excluded.created_at`,
+        )
+        .bind(userId, productId, version, fileId, now)
+        .run();
+    },
+    async claimDelivery(chargeId, now, staleBefore) {
+      const updated = await db
+        .prepare(
+          `UPDATE purchases SET delivery_lease = ?
+           WHERE charge_id = ? AND delivered = 0 AND refunded = 0
+             AND (delivery_lease IS NULL OR delivery_lease < ?)`,
+        )
+        .bind(now, chargeId, staleBefore)
+        .run();
+      return (updated.meta.changes ?? 0) === 1;
+    },
+    async releaseDelivery(chargeId) {
+      await db.prepare(`UPDATE purchases SET delivery_lease = NULL WHERE charge_id = ?`).bind(chargeId).run();
+    },
+    async listPendingDeliveries(products, staleBefore, limit) {
+      if (products.length === 0) return [];
+      const marks = products.map(() => "?").join(", ");
+      const rows = await db
+        .prepare(
+          `SELECT charge_id, user_id, product FROM purchases
+           WHERE delivered = 0 AND refunded = 0 AND product IN (${marks})
+             AND (delivery_lease IS NULL OR delivery_lease < ?)
+           ORDER BY purchased_at ASC LIMIT ?`,
+        )
+        .bind(...products, staleBefore, limit)
+        .all<{ charge_id: string; user_id: number; product: string }>();
+      return rows.results.map((row) => ({ chargeId: row.charge_id, userId: row.user_id, product: row.product }));
+    },
+    async enqueueBroadcast(text, createdBy, now, buyersOf) {
       const created = await db
         .prepare(
           `INSERT INTO broadcasts (text, created_by, created_at, status) VALUES (?, ?, ?, 'queued')`,
@@ -270,10 +321,13 @@ export function createD1Repo(db: D1Database): Repo {
         .run();
       const inserted = await db
         .prepare(
-          `INSERT INTO broadcast_recipients (broadcast_id, user_id, status)
-           SELECT ?, user_id, 'pending' FROM users`,
+          buyersOf
+            ? `INSERT INTO broadcast_recipients (broadcast_id, user_id, status)
+               SELECT DISTINCT ?, user_id, 'pending' FROM purchases WHERE product = ? AND refunded = 0`
+            : `INSERT INTO broadcast_recipients (broadcast_id, user_id, status)
+               SELECT ?, user_id, 'pending' FROM users`,
         )
-        .bind(created.meta.last_row_id)
+        .bind(...(buyersOf ? [created.meta.last_row_id, buyersOf] : [created.meta.last_row_id]))
         .run();
       return { recipients: inserted.meta.changes ?? 0 };
     },

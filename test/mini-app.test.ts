@@ -5,6 +5,7 @@ import { handleAppRequest } from "../src/mini-http";
 import { getProduct } from "../src/catalog";
 import { openInChat, openMiniSession, publicCatalog, requestInvoice, type MiniDeps } from "../src/mini-api";
 import { readInitData } from "../src/webapp-auth";
+import { FakeIO } from "./fake-io";
 import { MemoryRepo } from "./memory-repo";
 
 const TOKEN = "test-token";
@@ -40,6 +41,8 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
       if (method === "createInvoiceLink") return "https://t.me/$invoice";
       return { message_id: 1 };
     },
+    io: new FakeIO(),
+    defer: () => undefined,
   };
 }
 
@@ -65,7 +68,7 @@ describe("mini app copy", () => {
 
   it("shows only visible courses with real prices and the approved course copy", () => {
     const catalog = publicCatalog();
-    expect(catalog.products.map((product) => product.id)).toEqual(["pixelverse"]);
+    expect(catalog.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
     const pixel = catalog.products[0];
     expect(pixel).toMatchObject({ id: "pixelverse", priceStars: 990, name: "Pixel Verse" });
     expect(pixel?.subtitle).toBe("Мультстудия в кармане");
@@ -77,12 +80,15 @@ describe("mini app copy", () => {
     expect(copy).toContain("Нет. Всё делается с телефона или с обычного ПК.");
     expect(catalog.terms).toContain("/paysupport");
     expect(catalog.brand.supportText).toContain("/paysupport");
-    expect(JSON.stringify(catalog)).not.toContain("aihost");
+    const toon = catalog.products[1];
+    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Мульты с ИИ-ведущим", cover: "/media/toon-cover.jpg" });
+    expect(toon?.costsNote).toContain("anthropic.com/supported-countries");
+    expect(JSON.stringify(catalog)).not.toMatch(/file_?id|fileId|wm\.json/i);
   });
 
-  it("keeps the hidden course out of sale", () => {
-    const hidden = getProduct("aihost");
-    expect(hidden).toMatchObject({ hidden: true, priceStars: 999 });
+  it("delivers the new course as a personal copy", () => {
+    expect(getProduct("toon")).toMatchObject({ hidden: false, priceStars: 999, delivery: "personal" });
+    expect(getProduct("pixelverse")).toMatchObject({ delivery: "files" });
   });
 });
 
@@ -103,6 +109,7 @@ describe("mini app api", () => {
   it("prices the invoice at 990 and at 1 star for the owner, and skips a second invoice", async () => {
     const repo = new MemoryRepo();
     const calls: { method: string; body: Record<string, unknown> }[] = [];
+    await repo.replaceProductFiles("pixelverse", [{ fileId: "f", fileName: "course.pdf", caption: "Курс", kind: "document" }]);
     const api = deps(repo, calls);
     const buyer = { id: 7, username: "buyer", firstName: "Покупатель", startParam: "tiktok" };
     const session = await openMiniSession(api, buyer);
@@ -134,6 +141,14 @@ describe("mini app api", () => {
     const again = await requestInvoice(api, owner, "pixelverse");
     expect(again).toEqual({ ok: true, owned: true });
     expect(calls).toHaveLength(before);
+  });
+
+  it("does not sell a course before its files are uploaded", async () => {
+    const repo = new MemoryRepo();
+    const calls: { method: string; body: Record<string, unknown> }[] = [];
+    const buyer = { id: 7, username: null, firstName: null, startParam: null };
+    expect(await requestInvoice(deps(repo, calls), buyer, "toon")).toEqual({ ok: false, error: "Курс скоро появится в продаже." });
+    expect(calls).toEqual([]);
   });
 
   it("sends course files to the chat without exposing file ids", async () => {
@@ -223,7 +238,7 @@ describe("mini app http", () => {
     expect(catalog?.status).toBe(200);
     const body = (await catalog?.json()) as { ok: boolean; products: { id: string }[] };
     expect(body.ok).toBe(true);
-    expect(body.products.map((product) => product.id)).toEqual(["pixelverse"]);
+    expect(body.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
 
     const cover = await handleAppRequest(new Request("https://bot.example/media/pixelverse-cover.jpg"), hooks);
     expect(cover?.headers.get("content-type")).toBe("image/jpeg");

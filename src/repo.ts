@@ -20,7 +20,16 @@ export interface StoredFile {
   fileId: string;
   fileName: string | null;
   caption: string | null;
-  kind: "document" | "video";
+  kind: FileKind;
+}
+
+/** document/video — sent as is; base/manifest — the archive and its map for personal copies. */
+export type FileKind = "document" | "video" | "base" | "manifest";
+
+export interface PendingDelivery {
+  chargeId: string;
+  userId: number;
+  product: string;
 }
 
 export interface SessionRow {
@@ -82,7 +91,19 @@ export interface Repo {
   setSession(userId: number, state: string, data: string | null, now: string): Promise<void>;
   clearSession(userId: number): Promise<void>;
   stats(): Promise<Stats>;
-  enqueueBroadcast(text: string, createdBy: number, now: string): Promise<{ recipients: number }>;
+  enqueueBroadcast(
+    text: string,
+    createdBy: number,
+    now: string,
+    buyersOf?: string,
+  ): Promise<{ recipients: number }>;
+  countBuyers(productId: string): Promise<number>;
+  getPersonalFile(userId: number, productId: string, version: string): Promise<string | null>;
+  savePersonalFile(userId: number, productId: string, version: string, fileId: string, now: string): Promise<void>;
+  /** Takes the delivery lease if it is free or older than staleBefore. */
+  claimDelivery(chargeId: string, now: string, staleBefore: string): Promise<boolean>;
+  releaseDelivery(chargeId: string): Promise<void>;
+  listPendingDeliveries(products: string[], staleBefore: string, limit: number): Promise<PendingDelivery[]>;
   reclaimBroadcastLeases(staleBeforeIso: string): Promise<void>;
   leaseBroadcastBatch(limit: number, now: string): Promise<BroadcastJob[]>;
   finishBroadcastJob(

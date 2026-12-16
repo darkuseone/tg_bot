@@ -1,11 +1,23 @@
 {
   "name": "Markus Brown",
-  "short_description": "Markus Brown — курсы о пиксельных мультиках и нейросетях. Первый — PIXEL VERSE: мультстудия в кармане.",
-  "description": "Привет! Я Markus Brown, автор канала PIXEL VERSE ^^ 👾 Здесь мои курсы и цифровые продукты. Первый — «Мультстудия в кармане»: как делать смешные пиксельные мультики для Shorts, Reels и TikTok через нейросеть Claude, с телефона, без рисования и программирования. Жми «Старт» 👇",
+  "short_description": "Markus Brown — курсы: рисованные мульты с ИИ-ведущим и пиксельные мультсериалы через Claude.",
+  "description": "Привет! Я Markus Brown 👋 Здесь мои курсы и цифровые продукты.\n🎬 «Мульты с ИИ-ведущим» — рисованные ролики со своим ведущим: пишешь тему, Claude делает мульт. RU + EN.\n👾 PIXEL VERSE — пиксельные мультсериалы для Shorts, Reels и TikTok.\nБез рисования и программирования. Жми «Старт» 👇",
   "commands": [
-    { "command": "start", "description": "Начать" },
-    { "command": "mycourse", "description": "Мои покупки" },
-    { "command": "paysupport", "description": "Помощь с оплатой" },
-    { "command": "terms", "description": "Условия" }
+    {
+      "command": "start",
+      "description": "Начать"
+    },
+    {
+      "command": "mycourse",
+      "description": "Мои покупки"
+    },
+    {
+      "command": "paysupport",
+      "description": "Помощь с оплатой"
+    },
+    {
+      "command": "terms",
+      "description": "Условия"
+    }
   ]
 }

@@ -6,7 +6,10 @@ import { log, safeError } from "./log";
 import { parseInvoicePayload } from "./payload";
 import { applySuccessfulPayment, type SuccessResult } from "./payments";
 import { checkInvoice } from "./invoice";
-import type { Repo, StoredFile } from "./repo";
+import { deliverPurchase, personalFileName, readManifest, sendPersonalCopy, type DeliveryDeps } from "./delivery";
+import { parseManifest } from "./personalize";
+import type { FileKind, Repo, StoredFile } from "./repo";
+import type { FileIO } from "./telegram-files";
 import { formatStats } from "./stats";
 import { parseStartPayload } from "./start";
 import { MAIN_IMAGE_SLOT, PAYSUPPORT_TEXT, START_TEXT, TERMS_TEXT } from "./texts";
@@ -18,13 +21,17 @@ export interface BotDeps {
   appUrl: string;
   repo: Repo;
   now: () => Date;
+  io: FileIO;
+  /** Work that may outlive the webhook answer (ctx.waitUntil in the Worker). */
+  defer: (work: Promise<unknown>) => void;
 }
 
 interface StagedFile {
   fileId: string;
   fileName: string | null;
   caption: string | null;
-  kind: "document" | "video";
+  kind: FileKind;
+  fileSize?: number;
 }
 
 export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
@@ -35,6 +42,21 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
   const isAdmin = (id: number | undefined) => id !== undefined && String(id) === deps.adminId.trim();
 
   const deny = (ctx: Context) => ctx.reply("Эта команда только для автора.");
+
+  const delivery: DeliveryDeps = {
+    repo,
+    io: deps.io,
+    now: deps.now,
+    notifyAdmin: async (text) => {
+      const adminId = Number(deps.adminId.trim());
+      if (!Number.isInteger(adminId)) return;
+      try {
+        await bot.api.sendMessage(adminId, text);
+      } catch (error) {
+        log("error", "admin notify failed", { error: safeError(error) });
+      }
+    },
+  };
 
   bot.use(async (ctx, next) => {
     if (ctx.chat && ctx.chat.type !== "private") return;
@@ -103,14 +125,26 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       await ctx.reply("Оплату не смог подтвердить и вернул звёзды. Если звёзды не вернулись — /paysupport.");
       return;
     }
-    await ctx.reply(product.screens.thanks, {
+    await ctx.reply(product.thanks, {
       reply_markup: new InlineKeyboard().text("📚 Мой курс", `p:${product.id}:files`),
     });
-    const count = await sendDocuments(ctx, product);
-    if (count === 0) {
-      await ctx.reply("Файлы ещё не загружены. Напиши /paysupport — передам автору.");
+    let count = 0;
+    if (product.delivery === "personal") {
+      count = 1;
+      deps.defer(
+        deliverPurchase(delivery, {
+          chargeId: payment.telegram_payment_charge_id,
+          userId: fromId,
+          product: product.id,
+        }),
+      );
+    } else {
+      count = await sendDocuments(ctx, product);
+      if (count === 0) {
+        await ctx.reply("Файлы ещё не загружены. Напиши /paysupport — передам автору.");
+      }
+      await repo.markDelivered(payment.telegram_payment_charge_id);
     }
-    await repo.markDelivered(payment.telegram_payment_charge_id);
     if (result.type === "granted") {
       await notify(
         ctx,
@@ -193,7 +227,7 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
     if (!from) return;
     const inline = typeof ctx.match === "string" ? ctx.match.trim() : "";
     if (inline) {
-      await stageBroadcast(ctx, inline);
+      await stageBroadcast(ctx, inline, null);
       return;
     }
     await repo.setSession(from.id, "broadcast", null, iso());
@@ -212,7 +246,9 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
     }
     await repo.setSession(from.id, `setfiles:${product.id}`, "[]", iso());
     await ctx.reply(
-      `Загрузи файлы «${product.title}» по одному сообщению.\nПорядок PDF: курс, промты, чек-листы, архив.\nВидео можно прислать отдельно — оно откроется на экране курса.\nКогда закончишь, отправь /done. Отмена — /cancel.`,
+      product.delivery === "personal"
+        ? `Загрузи «${product.title}» двумя файлами (как файл, не фото):\n1. архив курса .zip\n2. его карту .wm.json\nОба лежат в course/dist после сборки. Потом /done. Отмена — /cancel.\nКупившим старую версию бот пришлёт новую по /mycourse; сообщить им — /update ${product.id}.`
+        : `Загрузи файлы «${product.title}» по одному сообщению.\nПорядок PDF: курс, промты, чек-листы, архив.\nВидео можно прислать отдельно — оно откроется на экране курса.\nКогда закончишь, отправь /done. Отмена — /cancel.`,
     );
   });
 
@@ -249,6 +285,23 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
     await ctx.reply("Отправил.");
   });
 
+  bot.command("update", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return deny(ctx);
+    const from = ctx.from;
+    if (!from) return;
+    const id = (typeof ctx.match === "string" ? ctx.match : "").trim().toLowerCase();
+    const product = getProduct(id);
+    if (!product) {
+      await ctx.reply(`Формат: /update <продукт>. Есть: ${productIds().join(", ")}.`);
+      return;
+    }
+    const buyers = await repo.countBuyers(product.id);
+    await repo.setSession(from.id, `broadcast:${product.id}`, null, iso());
+    await ctx.reply(
+      `Пришли текст об обновлении «${product.title}» одним сообщением. Уйдёт только купившим (${buyers}). Сам ничего не отправлю, пока не подтвердишь.\nСовет: в конце допиши «Новая версия — /mycourse».`,
+    );
+  });
+
   bot.command("done", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return deny(ctx);
     const from = ctx.from;
@@ -265,6 +318,10 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       return;
     }
     const staged = parseStaged(session.data);
+    if (product.delivery === "personal") {
+      await savePersonalFiles(ctx, from.id, product, staged);
+      return;
+    }
     let docIndex = 0;
     const files: StoredFile[] = staged.map((file) => {
       let caption = file.caption;
@@ -370,6 +427,7 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       fileName: document.file_name ?? null,
       caption: ctx.message.caption ?? null,
       kind: "document",
+      ...(document.file_size ? { fileSize: document.file_size } : {}),
     });
   });
 
@@ -387,7 +445,11 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       return;
     }
     if (session?.state === "broadcast" && isAdmin(from.id)) {
-      await stageBroadcast(ctx, text);
+      await stageBroadcast(ctx, text, null);
+      return;
+    }
+    if (session?.state.startsWith("broadcast:") && isAdmin(from.id)) {
+      await stageBroadcast(ctx, text, session.state.slice("broadcast:".length));
       return;
     }
     if (session?.state.startsWith("setfiles:") && isAdmin(from.id)) {
@@ -422,6 +484,19 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
   async function resendFiles(ctx: Context, product: Product, userId: number): Promise<void> {
     if (!(await repo.hasActivePurchase(userId, product.id))) {
       await ctx.reply("Сначала купи этот продукт.", { reply_markup: openKeyboard(product.id) });
+      return;
+    }
+    if (product.delivery === "personal") {
+      await ctx.reply(`Готовлю твою копию «${product.title}» — пришлю сюда через минуту.`);
+      const userIdForCopy = userId;
+      deps.defer(
+        sendPersonalCopy(delivery, userIdForCopy, product).then(async (result) => {
+          if (result !== "sent") {
+            await bot.api.sendMessage(userIdForCopy, "Не получилось прислать архив. Напиши /paysupport — разберёмся.");
+            await delivery.notifyAdmin(`/mycourse: копия ${product.title} не ушла (${result}).\nuser ${userIdForCopy}`);
+          }
+        }),
+      );
       return;
     }
     await ctx.reply(`Файлы «${product.title}»:`);
@@ -463,6 +538,17 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       return;
     }
     const staged = parseStaged(session.data);
+    const product = getProduct(session.state.slice("setfiles:".length));
+    if (product?.delivery === "personal") {
+      const name = (file.fileName ?? "").toLowerCase();
+      if (file.kind === "document" && name.endsWith(".json")) file.kind = "manifest";
+      else if (file.kind === "document" && name.endsWith(".zip")) file.kind = "base";
+      else {
+        await ctx.reply("Сюда нужны два файла: архив .zip и карта .wm.json.");
+        return;
+      }
+      for (let i = staged.length - 1; i >= 0; i--) if (staged[i]!.kind === file.kind) staged.splice(i, 1);
+    }
     staged.push(file);
     await repo.setSession(from.id, session.state, JSON.stringify(staged), iso());
     await ctx.reply(`Принял ${staged.length}: ${file.fileName ?? file.kind}. Дальше или /done.`);
@@ -477,7 +563,7 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
     await ctx.reply("Передал. Ответим в течение 24 часов.");
   }
 
-  async function stageBroadcast(ctx: Context, text: string): Promise<void> {
+  async function stageBroadcast(ctx: Context, text: string, buyersOf: string | null): Promise<void> {
     const from = ctx.from;
     if (!from) return;
     const clean = text.trim();
@@ -489,9 +575,11 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       await ctx.reply("Слишком длинно для Telegram (максимум 4096 символов). Сократи.");
       return;
     }
-    await repo.setSession(from.id, "broadcast_confirm", clean, iso());
-    const stats = await repo.stats();
-    const header = `Так уйдёт всем, кто нажимал /start.\nПолучателей: ${stats.starts}\n\n`;
+    await repo.setSession(from.id, "broadcast_confirm", JSON.stringify({ text: clean, buyersOf }), iso());
+    const product = buyersOf ? getProduct(buyersOf) : undefined;
+    const count = product ? await repo.countBuyers(product.id) : (await repo.stats()).starts;
+    const who = product ? `купившим «${product.title}»` : "всем, кто нажимал /start";
+    const header = `Так уйдёт ${who}.\nПолучателей: ${count}\n\n`;
     const room = Math.max(0, 4000 - header.length);
     const preview = clean.length > room ? `${clean.slice(0, room)}…` : clean;
     await ctx.reply(`${header}${preview}`, {
@@ -511,19 +599,68 @@ export function createBot(deps: BotDeps, botInfo?: UserFromGetMe): Bot {
       await ctx.reply("Рассылку отменил.");
       return;
     }
-    if (session?.state !== "broadcast_confirm" || !session.data) {
+    const staged = session?.state === "broadcast_confirm" ? parseBroadcast(session.data) : null;
+    if (!staged) {
       await ctx.reply("Нет текста для рассылки. Начни с /broadcast.");
       return;
     }
-    const stats = await repo.stats();
-    if (stats.starts === 0) {
+    const count = staged.buyersOf ? await repo.countBuyers(staged.buyersOf) : (await repo.stats()).starts;
+    if (count === 0) {
       await repo.clearSession(from.id);
-      await ctx.reply("Пока некому отправлять: никто не нажимал /start.");
+      await ctx.reply("Пока некому отправлять.");
       return;
     }
-    const queued = await repo.enqueueBroadcast(session.data, from.id, iso());
+    const queued = await repo.enqueueBroadcast(staged.text, from.id, iso(), staged.buyersOf ?? undefined);
     await repo.clearSession(from.id);
     await ctx.reply(`Поставил в очередь: ${queued.recipients}. Уйдёт порциями, примерно раз в минуту.`);
+  }
+
+  async function savePersonalFiles(ctx: Context, adminId: number, product: Product, staged: StagedFile[]) {
+    const base = staged.find((file) => file.kind === "base");
+    const map = staged.find((file) => file.kind === "manifest");
+    if (!base || !map) {
+      await ctx.reply("Нужны оба файла: архив .zip и карта .wm.json. Пришли недостающий и снова /done.");
+      return;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(await deps.io.download(map.fileId)));
+    } catch (error) {
+      log("error", "manifest download failed", { error: safeError(error) });
+      await ctx.reply("Не смог прочитать карту .wm.json. Пришли её ещё раз и снова /done.");
+      return;
+    }
+    const manifest = parseManifest(raw);
+    if (!manifest) {
+      await ctx.reply("Карта .wm.json повреждена. Собери курс заново и пришли оба файла.");
+      return;
+    }
+    if (base.fileSize !== undefined && base.fileSize !== manifest.size) {
+      await ctx.reply("Архив и карта от разных сборок (не совпал размер). Пришли пару из одной сборки.");
+      return;
+    }
+    if (manifest.size > 20 * 1024 * 1024) {
+      await ctx.reply("Архив больше 20 МБ — Telegram не отдаст его боту для пометки. Уменьши сборку.");
+      return;
+    }
+    const previous = readManifest(await repo.listProductFiles(product.id));
+    await repo.replaceProductFiles(product.id, [
+      { fileId: base.fileId, fileName: base.fileName, caption: manifest.fileName, kind: "base" },
+      { fileId: map.fileId, fileName: map.fileName, caption: JSON.stringify(manifest), kind: "manifest" },
+    ]);
+    await repo.clearSession(adminId);
+    await ctx.reply(
+      [
+        `Сохранил «${product.title}», версия ${manifest.version}.`,
+        `Пометка ID стоит в ${manifest.entries.length} файлах архива.`,
+        `Пример имени у покупателя: ${personalFileName(manifest, 123456789)}`,
+        previous && previous.version !== manifest.version
+          ? `Прошлая версия ${previous.version}. Купившие получат новую по /mycourse. Сообщить им: /update ${product.id}`
+          : null,
+      ]
+        .filter((line): line is string => line !== null)
+        .join("\n"),
+    );
   }
 
   async function notify(ctx: Context, text: string): Promise<void> {
@@ -578,16 +715,31 @@ function parseStaged(data: string | null): StagedFile[] {
       if (!item || typeof item !== "object") continue;
       const row = item as Record<string, unknown>;
       if (typeof row.fileId !== "string") continue;
-      if (row.kind !== "document" && row.kind !== "video") continue;
+      if (row.kind !== "document" && row.kind !== "video" && row.kind !== "base" && row.kind !== "manifest") continue;
       files.push({
         fileId: row.fileId,
         fileName: typeof row.fileName === "string" ? row.fileName : null,
         caption: typeof row.caption === "string" ? row.caption : null,
         kind: row.kind,
+        ...(typeof row.fileSize === "number" ? { fileSize: row.fileSize } : {}),
       });
     }
     return files;
   } catch {
     return [];
   }
+}
+
+function parseBroadcast(data: string | null): { text: string; buyersOf: string | null } | null {
+  if (!data) return null;
+  try {
+    const parsed: unknown = JSON.parse(data);
+    if (parsed && typeof parsed === "object" && typeof (parsed as { text?: unknown }).text === "string") {
+      const row = parsed as { text: string; buyersOf?: unknown };
+      return { text: row.text, buyersOf: typeof row.buyersOf === "string" ? row.buyersOf : null };
+    }
+  } catch {
+    /* a plain-text draft from before buyer broadcasts */
+  }
+  return { text: data, buyersOf: null };
 }

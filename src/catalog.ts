@@ -1,16 +1,4 @@
-import {
-  FILE_CAPTIONS,
-  INVOICE_DESCRIPTION,
-  INVOICE_TITLE,
-  PIXEL_BENEFITS,
-  PIXEL_CHECKOUT,
-  PIXEL_FAQ,
-  PIXEL_HOME,
-  PIXEL_INSIDE,
-  PIXEL_MONEY,
-  PIXEL_THANKS,
-  STAR_PRICE,
-} from "./texts";
+import { FILE_CAPTIONS, INVOICE_DESCRIPTION, INVOICE_TITLE, PIXEL_THANKS, STAR_PRICE } from "./texts";
 import { AIHOST_SHOWCASE, PIXELVERSE_SHOWCASE, type Showcase } from "./showcase";
 
 export interface Product {
@@ -23,22 +11,25 @@ export interface Product {
   invoiceDescription: string;
   invoiceLabel: string;
   coverSlot: string;
-  coverFile: string;
-  screens: {
-    home: string;
-    inside: string;
-    benefits: string;
-    money: string;
-    faq: string;
-    checkout: string;
-    thanks: string;
-  };
+  /**
+   * files    — the same documents for everyone (uploaded with /setfiles, sent by file_id);
+   * personal — one zip with the buyer's Telegram ID written into every file (base zip + manifest).
+   */
+  delivery: "files" | "personal";
+  thanks: string;
   fileCaptions: string[];
   showcase: Showcase;
 }
 
-// Новый продукт: добавь объект сюда (hidden: true, пока не готов), опиши витрину в showcase.ts
-// и загрузи файлы командой /setfiles. Порядок здесь = порядок карточек в Mini App.
+export const TOON_PRICE = 999;
+
+export const TOON_THANKS = `Готово! Добро пожаловать 🎬
+Собираю твою личную копию курса — один zip: курс RU и EN (PDF + HTML), шаблон проекта и все промпты. Пришлю сюда через минуту-две.
+С чего начать: открой course-ru.pdf, глава 0 (10 минут), потом главы 1–3 — настройка один раз.
+Обновления курса бесплатные: когда выйдет новая версия, напишу сюда.
+Повторно скачать — /mycourse. Вопрос по оплате — /paysupport.`;
+
+// Порядок здесь = порядок карточек в Mini App. Новый продукт: добавь объект сюда (hidden: true, пока не готов), витрину — в showcase.ts, файлы — /setfiles.
 const PRODUCTS: Product[] = [
   {
     id: "pixelverse",
@@ -50,44 +41,25 @@ const PRODUCTS: Product[] = [
     invoiceDescription: INVOICE_DESCRIPTION,
     invoiceLabel: "Курс",
     coverSlot: "pixelverse",
-    coverFile: "pixelverse-cover.jpg",
-    screens: {
-      home: PIXEL_HOME,
-      inside: PIXEL_INSIDE,
-      benefits: PIXEL_BENEFITS,
-      money: PIXEL_MONEY,
-      faq: PIXEL_FAQ,
-      checkout: PIXEL_CHECKOUT,
-      thanks: PIXEL_THANKS,
-    },
+    delivery: "files",
+    thanks: PIXEL_THANKS,
     fileCaptions: FILE_CAPTIONS,
     showcase: PIXELVERSE_SHOWCASE,
   },
   {
-    id: "aihost",
+    id: "toon",
     button: "🎬 Мульты с ИИ-ведущим",
     title: "Мульты с ИИ-ведущим",
-    hidden: true,
-    priceStars: 999,
+    hidden: false,
+    priceStars: TOON_PRICE,
     invoiceTitle: "Мульты с ИИ-ведущим",
     invoiceDescription:
-      "Курс: как делать рисованные мульты со своим ведущим через Claude Code. Методичка RU + EN и шаблон проекта.",
+      "Курс RU + EN (PDF и HTML) и шаблон проекта: рисованные ролики со своим ведущим через Claude Code. Пишешь тему — получаешь мульт. Личная копия, обновления бесплатно.",
     invoiceLabel: "Курс",
-    coverSlot: "aihost",
-    coverFile: "aihost-cover.jpg",
-    screens: {
-      home: AIHOST_SHOWCASE.lead,
-      inside: "",
-      benefits: "",
-      money: "",
-      faq: "",
-      checkout: "",
-      thanks: `Готово! Курс «Мульты с ИИ-ведущим» уже здесь 🎉
-Лови файлы ниже: методичку на русском и английском и шаблон проекта.
-Файлы всегда можно скачать заново: /mycourse
-Вопросы по оплате: /paysupport`,
-    },
-    fileCaptions: ["Методичка (RU)", "Методичка (EN)", "Шаблон проекта"],
+    coverSlot: "toon",
+    delivery: "personal",
+    thanks: TOON_THANKS,
+    fileCaptions: ["Курс «Мульты с ИИ-ведущим» — RU + EN, шаблон, промпты"],
     showcase: AIHOST_SHOWCASE,
   },
 ];

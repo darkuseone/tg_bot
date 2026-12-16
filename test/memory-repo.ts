@@ -213,9 +213,57 @@ export class MemoryRepo implements Repo {
     };
   }
 
-  async enqueueBroadcast(text: string, _createdBy: number, _now: string): Promise<{ recipients: number }> {
+  personal = new Map<string, string>();
+  leases = new Map<string, string>();
+
+  async countBuyers(productId: string): Promise<number> {
+    return new Set(this.purchases.filter((p) => p.product === productId && !p.refunded).map((p) => p.userId)).size;
+  }
+
+  async getPersonalFile(userId: number, productId: string, version: string): Promise<string | null> {
+    return this.personal.get(`${userId}:${productId}:${version}`) ?? null;
+  }
+
+  async savePersonalFile(userId: number, productId: string, version: string, fileId: string): Promise<void> {
+    this.personal.set(`${userId}:${productId}:${version}`, fileId);
+  }
+
+  async claimDelivery(chargeId: string, now: string, staleBefore: string): Promise<boolean> {
+    const row = this.purchases.find((p) => p.chargeId === chargeId);
+    if (!row || row.delivered || row.refunded) return false;
+    const lease = this.leases.get(chargeId);
+    if (lease && lease >= staleBefore) return false;
+    this.leases.set(chargeId, now);
+    return true;
+  }
+
+  async releaseDelivery(chargeId: string): Promise<void> {
+    this.leases.delete(chargeId);
+  }
+
+  async listPendingDeliveries(products: string[], staleBefore: string, limit: number) {
+    return this.purchases
+      .filter((p) => !p.delivered && !p.refunded && products.includes(p.product))
+      .filter((p) => {
+        const lease = this.leases.get(p.chargeId);
+        return !lease || lease < staleBefore;
+      })
+      .slice(0, limit)
+      .map((p) => ({ chargeId: p.chargeId, userId: p.userId, product: p.product }));
+  }
+
+  async enqueueBroadcast(
+    text: string,
+    _createdBy: number,
+    _now: string,
+    buyersOf?: string,
+  ): Promise<{ recipients: number }> {
     let recipients = 0;
+    const buyers = new Set(
+      this.purchases.filter((p) => p.product === buyersOf && !p.refunded).map((p) => p.userId),
+    );
     for (const user of this.users.values()) {
+      if (buyersOf && !buyers.has(user.id)) continue;
       this.recipients.push({
         id: this.recipientSeq++,
         broadcastId: 1,
