@@ -29,7 +29,7 @@ export interface Showcase {
 
 export const TOON_SHOWCASE: Showcase = {
   kicker: "Новый курс",
-  name: "Мульты с ИИ-ведущим",
+  name: "Мульты с\u00a0ИИ\u2011ведущим",
   tagline: "Пишешь тему в чат — получаешь рисованный ролик со своим ведущим.",
   cover: "/media/toon-cover.jpg",
   video: "/media/toon-hero.mp4",

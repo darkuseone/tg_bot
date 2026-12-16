@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { publicCatalog } from "../src/catalog";
+import { PIXEL_SHOWCASE } from "../src/showcase";
 import { describe, expect, it } from "vitest";
 import { handleAppRequest } from "../src/mini-http";
 import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "../src/mini-api";
@@ -46,55 +48,58 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
 }
 
 describe("mini app copy", () => {
-  it("keeps the two home lines, the real photo, and the course points", () => {
+  it("keeps the greeting and photo, renders products from the catalog, and asks for consent", () => {
     const html = readFileSync("assets/app/index.html", "utf8");
     const js = readFileSync("assets/app/app.js", "utf8");
     const css = readFileSync("assets/app/app.css", "utf8");
     const ui = `${html}\n${js}\n${css}`;
-    const home = html.split('id="course"')[0] ?? html;
     const greeting = html.replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, "");
     expect(greeting).toContain("Привет, я Markus Brown 👋");
     expect(greeting).toContain("ИИ не магия, а суперсила.");
     expect(greeting).toContain("Забирай свою 🔥");
     expect(greeting).toContain("Курсы 🚀");
-    expect(css).toContain(".home-line");
-    expect(css).not.toMatch(/\.courses\s*\{[^}]*font-size:\s*16px/);
-    expect(home).not.toContain("990");
     expect(html).toContain("marcus-photo.jpg");
-    expect(html).toContain("pixelverse-tv.jpg");
-    expect(html).not.toContain("pixelated");
-    expect(ui).not.toContain("сезон коротких серий");
-    expect(ui).not.toContain("Добро пожаловать в мой мир ИИ");
-    expect(ui).not.toContain("anthropic");
-    expect(html).not.toContain("<video");
-    expect(html).toContain('id="sparks"');
-    expect(js).toContain("requestAnimationFrame");
-    expect(js).toContain("139, 92, 246");
-    expect(js).toContain("59, 130, 246");
-    expect(css).toContain("-webkit-backdrop-filter");
-    expect(css).toMatch(/\.home-line\s*\{[^}]*font-size:\s*18px/);
-    expect(css).toMatch(/white-space:\s*nowrap/);
-    expect(css).toMatch(/\.home-line\s*\{[^}]*font-weight:\s*800/);
-    expect(html).toContain("Своя мультстудия с телефона или с компьютера");
-    expect(html).toContain("Любой сериал на любую тему: твоя задумка, твои герои");
-    expect(html).toContain("Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok");
-    expect(html).toContain("Бренды и интеграции, когда сериал узнают");
-    expect(html).toContain("Свои продукты и мультики на заказ");
-    expect(html).toContain("Рисовать и программировать не нужно. Хватит телефона или компьютера.");
-    expect(html).toContain("Я никогда не работал с ИИ — у меня получится?");
-    expect(html).toContain("Да. Курс очень подробный и рассчитан на новичков: всё разобрано пошагово, с готовыми промтами. Даже если ты ни разу не открывал нейросети, сможешь повторить и сделать свой мульт.");
-    expect(html).toContain("Нужен ли мощный компьютер?");
-    expect(html).toContain("Нет. Всё делается с телефона или с обычного ПК.");
-    expect(html).toContain("Что я получу после оплаты?");
-    expect(html).toContain("Материалы курса придут сразу в этот чат с ботом. Они останутся у тебя, можно проходить в своём темпе.");
-    expect(css).toContain("border-radius: 22px");
-    expect(html).toContain("Купить за 990 ⭐");
-    expect(html).toContain("Открыть в чате");
-    expect(html).toContain("Ты готов погрузиться в мир ИИ?");
-    expect(html).toContain("0. Как всё устроено");
+    expect(html).not.toContain("990");
+    expect(html).toContain('id="consent"');
+    expect(html).toContain("@botsupport");
+    expect(js).toContain("/api/catalog");
     expect(js).toContain("openInvoice");
     expect(js).not.toContain("file_id");
-    expect(html).not.toContain("<a ");
+    expect(ui).not.toContain("anthropic");
+    expect(css).toContain("prefers-reduced-motion");
+  });
+
+  it("keeps every PIXEL VERSE line in the shared showcase", () => {
+    const text = JSON.stringify(PIXEL_SHOWCASE);
+    for (const line of [
+      "Своя мультстудия с телефона или с компьютера",
+      "Любой сериал на любую тему: твоя задумка, твои герои",
+      "Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok",
+      "Бренды и интеграции, когда сериал узнают",
+      "Свои продукты и мультики на заказ",
+      "Рисовать и программировать не нужно. Хватит телефона или компьютера.",
+      "Я никогда не работал с ИИ — у меня получится?",
+      "Нет. Всё делается с телефона или с обычного ПК.",
+      "Материалы курса придут сразу в этот чат с ботом. Они останутся у тебя, можно проходить в своём темпе.",
+      "Ты готов погрузиться в мир ИИ?",
+      "Как всё устроено",
+    ]) {
+      expect(text).toContain(line);
+    }
+  });
+
+  it("publishes the catalog without file ids and with the right prices", () => {
+    const catalog = publicCatalog();
+    expect(catalog.map((p) => [p.id, p.priceStars])).toEqual([
+      ["toon", 999],
+      ["pixelverse", 990],
+    ]);
+    expect(JSON.stringify(catalog)).not.toMatch(/fileId|file_id|delivery/);
+    for (const product of catalog) {
+      for (const path of [product.cover, product.video].filter(Boolean)) {
+        expect(existsSync(`assets/${String(path).replace("/media/", "")}`)).toBe(true);
+      }
+    }
   });
 });
 

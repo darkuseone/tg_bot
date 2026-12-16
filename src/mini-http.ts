@@ -3,6 +3,8 @@ import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "./mi
 import type { Repo } from "./repo";
 import type { FileIO } from "./telegram-files";
 import { readInitData } from "./webapp-auth";
+import { publicCatalog } from "./catalog";
+import { TERMS_LINES } from "./texts";
 
 const CSP = [
   "default-src 'self'",
@@ -10,22 +12,56 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self'",
+  "media-src 'self'",
   "connect-src 'self' https://telegram.org https://*.telegram.org",
   "base-uri 'none'",
   "object-src 'none'",
 ].join("; ");
 
+const NO_CACHE = "no-cache, no-store, must-revalidate";
+const IMAGE_CACHE = "public, max-age=3600";
+const MEDIA_CACHE = "public, max-age=86400";
+
 const FILES: Record<string, { name: string; type: string; cache: string }> = {
-  "/app": { name: "app/index.html", type: "text/html; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/": { name: "app/index.html", type: "text/html; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/app.css": { name: "app/app.css", type: "text/css; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/app/app.js": { name: "app/app.js", type: "text/javascript; charset=utf-8", cache: "no-cache, no-store, must-revalidate" },
-  "/media/brand-cover.jpg": { name: "brand-cover.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/marcus-photo.jpg": { name: "marcus-photo.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/pixelverse-cover.jpg": { name: "pixelverse-cover.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/pixelverse-tv.jpg": { name: "pixelverse-tv.jpg", type: "image/jpeg", cache: "public, max-age=3600" },
-  "/media/press-start-2p.woff2": { name: "press-start-2p.woff2", type: "font/woff2", cache: "public, max-age=86400" },
+  "/app": { name: "app/index.html", type: "text/html; charset=utf-8", cache: NO_CACHE },
+  "/app/": { name: "app/index.html", type: "text/html; charset=utf-8", cache: NO_CACHE },
+  "/app/app.css": { name: "app/app.css", type: "text/css; charset=utf-8", cache: NO_CACHE },
+  "/app/app.js": { name: "app/app.js", type: "text/javascript; charset=utf-8", cache: NO_CACHE },
 };
+
+const MEDIA_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", mp4: "video/mp4", woff2: "font/woff2" };
+
+// Only these files are public; everything else in assets stays behind the Worker.
+const MEDIA = [
+  "brand-cover.jpg",
+  "marcus-photo.jpg",
+  "pixelverse-cover.jpg",
+  "pixelverse-tv.jpg",
+  "press-start-2p.woff2",
+  "grain.png",
+  "toon-cover.jpg",
+  "toon-hero.mp4",
+  "toon-hero.jpg",
+  "toon-ex1.mp4",
+  "toon-ex1.jpg",
+  "toon-ex2.mp4",
+  "toon-ex2.jpg",
+  "toon-ex3.mp4",
+  "toon-ex3.jpg",
+];
+for (const name of MEDIA) {
+  const ext = name.split(".").pop() ?? "";
+  const type = MEDIA_TYPES[ext] ?? "application/octet-stream";
+  FILES[`/media/${name}`] = { name, type, cache: ext === "mp4" || ext === "woff2" ? MEDIA_CACHE : IMAGE_CACHE };
+}
+for (const name of [
+  "unbounded-cyrillic-wght-normal.woff2",
+  "unbounded-latin-wght-normal.woff2",
+  "manrope-cyrillic-wght-normal.woff2",
+  "manrope-latin-wght-normal.woff2",
+]) {
+  FILES[`/fonts/${name}`] = { name: `fonts/${name}`, type: "font/woff2", cache: MEDIA_CACHE };
+}
 
 export interface AppAssets {
   fetch(request: Request): Promise<Response>;
@@ -68,9 +104,17 @@ function field(body: Record<string, unknown>, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-async function serveAsset(assets: AppAssets, file: { name: string; type: string; cache: string }): Promise<Response> {
-  const upstream = await assets.fetch(new Request(`https://assets.local/${file.name}`));
-  if (!upstream.ok) return new Response("not found", { status: 404 });
+async function serveAsset(
+  assets: AppAssets,
+  file: { name: string; type: string; cache: string },
+  request: Request,
+): Promise<Response> {
+  // Range is passed through so iOS can stream the preview videos.
+  const range = request.headers.get("range");
+  const upstream = await assets.fetch(
+    new Request(`https://assets.local/${file.name}`, range ? { headers: { range } } : undefined),
+  );
+  if (!upstream.ok && upstream.status !== 206) return new Response("not found", { status: 404 });
   const headers = new Headers();
   headers.set("content-type", file.type);
   headers.set("cache-control", file.cache);
@@ -79,13 +123,23 @@ async function serveAsset(assets: AppAssets, file: { name: string; type: string;
     headers.set("content-security-policy", CSP);
     headers.set("referrer-policy", "no-referrer");
   }
-  return new Response(upstream.body, { status: 200, headers });
+  for (const name of ["content-range", "content-length", "accept-ranges", "etag"]) {
+    const value = upstream.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
 }
 
 export async function handleAppRequest(request: Request, hooks: AppHooks): Promise<Response | null> {
   const url = new URL(request.url);
   const file = FILES[url.pathname];
-  if (request.method === "GET" && file) return serveAsset(hooks.assets, file);
+  if (request.method === "GET" && file) return serveAsset(hooks.assets, file, request);
+  if (request.method === "GET" && url.pathname === "/api/catalog") {
+    return Response.json(
+      { ok: true, products: publicCatalog(), terms: TERMS_LINES },
+      { headers: { "cache-control": "no-cache" } },
+    );
+  }
   if (url.pathname !== "/api/session" && url.pathname !== "/api/invoice" && url.pathname !== "/api/open") {
     return null;
   }
