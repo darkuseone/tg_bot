@@ -1,6 +1,7 @@
 import { log, safeError } from "./log";
 import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "./mini-api";
 import type { Repo } from "./repo";
+import type { FileIO } from "./telegram-files";
 import { readInitData } from "./webapp-auth";
 
 const CSP = [
@@ -37,6 +38,8 @@ export interface AppRuntime {
   repo: Repo;
   now: () => Date;
   callTelegram: (method: string, body: Record<string, unknown>) => Promise<unknown>;
+  io: FileIO;
+  defer: (work: Promise<unknown>) => void;
 }
 
 export interface AppHooks {
@@ -98,6 +101,8 @@ export async function handleAppRequest(request: Request, hooks: AppHooks): Promi
     repo: runtime.repo,
     now: runtime.now,
     callTelegram: runtime.callTelegram,
+    io: runtime.io,
+    defer: runtime.defer,
   };
   try {
     if (url.pathname === "/api/session") return json({ ok: true, ...(await openMiniSession(deps, identity)) });

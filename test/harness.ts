@@ -2,6 +2,7 @@ import type { UserFromGetMe } from "grammy/types";
 import { InputFile } from "grammy";
 import { createBot } from "../src/bot";
 import { MemoryRepo } from "./memory-repo";
+import { FakeIO } from "./fake-io";
 
 export interface ApiCall {
   method: string;
@@ -114,10 +115,18 @@ export async function withBot(
     adminId?: string;
     testMode?: string;
     repo?: MemoryRepo;
+    io?: FakeIO;
   },
-  run: (tools: { repo: MemoryRepo; calls: ApiCall[]; handle: (update: unknown) => Promise<void> }) => Promise<void>,
+  run: (tools: {
+    repo: MemoryRepo;
+    io: FakeIO;
+    calls: ApiCall[];
+    handle: (update: unknown) => Promise<void>;
+  }) => Promise<void>,
 ): Promise<void> {
   const repo = options.repo ?? new MemoryRepo();
+  const io = options.io ?? new FakeIO();
+  const deferred: Promise<unknown>[] = [];
   const calls: ApiCall[] = [];
   const bot = createBot(
     {
@@ -127,6 +136,10 @@ export async function withBot(
       appUrl: "https://markus-brown.kiritosinse.workers.dev",
       repo,
       now: () => new Date("2026-10-31T00:00:00.000Z"),
+      io,
+      defer: (work) => {
+        deferred.push(work);
+      },
     },
     me,
   );
@@ -148,9 +161,11 @@ export async function withBot(
   }) as never);
   await run({
     repo,
+    io,
     calls,
     handle: async (update) => {
       await bot.handleUpdate(update as never);
+      while (deferred.length) await deferred.shift();
     },
   });
 }

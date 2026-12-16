@@ -5,7 +5,9 @@ import { createBot } from "./bot";
 import { createD1Repo } from "./d1-repo";
 import { log, safeError } from "./log";
 import { handleAppRequest } from "./mini-http";
+import { drainDeliveries } from "./delivery";
 import { callTelegram } from "./telegram";
+import { telegramFileIO } from "./telegram-files";
 import { verifyWebhookSecret } from "./webhook-auth";
 
 let cachedBotInfo: UserFromGetMe | undefined;
@@ -28,8 +30,25 @@ async function runBroadcast(env: Env): Promise<void> {
   }
 }
 
+async function runDeliveries(env: Env): Promise<void> {
+  const repo = createD1Repo(env.DB);
+  const sent = await drainDeliveries({
+    repo,
+    io: telegramFileIO(env.TELEGRAM_BOT_TOKEN),
+    now: () => new Date(),
+    notifyAdmin: async (text) => {
+      try {
+        await callTelegram(env.TELEGRAM_BOT_TOKEN, "sendMessage", { chat_id: Number(env.ADMIN_ID), text });
+      } catch (error) {
+        log("error", "admin notify failed", { error: safeError(error) });
+      }
+    },
+  });
+  if (sent > 0) log("info", "personal copies sent by cron", { sent });
+}
+
 export default {
-  async fetch(request, env, _ctx): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return Response.json({ ok: true, service: "markus-brown" });
@@ -43,6 +62,8 @@ export default {
         repo: createD1Repo(env.DB),
         now: () => new Date(),
         callTelegram: (method, body) => callTelegram(env.TELEGRAM_BOT_TOKEN, method, body),
+        io: telegramFileIO(env.TELEGRAM_BOT_TOKEN),
+        defer: (work) => ctx.waitUntil(work),
       }),
     });
     if (appResponse) return appResponse;
@@ -64,6 +85,8 @@ export default {
           appUrl: env.APP_URL,
           repo: createD1Repo(env.DB),
           now: () => new Date(),
+          io: telegramFileIO(env.TELEGRAM_BOT_TOKEN),
+          defer: (work) => ctx.waitUntil(work),
         },
         cachedBotInfo,
       );
@@ -82,5 +105,6 @@ export default {
   },
   async scheduled(_controller, env, _ctx): Promise<void> {
     await runBroadcast(env);
+    await runDeliveries(env);
   },
 } satisfies ExportedHandler<Env>;

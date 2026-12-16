@@ -6,6 +6,8 @@ import type { Repo, StoredFile } from "./repo";
 import { parseStartPayload } from "./start";
 import { FILE_CAPTIONS } from "./texts";
 import type { WebAppIdentity } from "./webapp-auth";
+import { sendPersonalCopy } from "./delivery";
+import type { FileIO } from "./telegram-files";
 
 export interface MiniDeps {
   adminId: string;
@@ -13,6 +15,8 @@ export interface MiniDeps {
   repo: Repo;
   now: () => Date;
   callTelegram: (method: string, body: Record<string, unknown>) => Promise<unknown>;
+  io: FileIO;
+  defer: (work: Promise<unknown>) => void;
 }
 
 export interface MiniProductState {
@@ -31,9 +35,10 @@ export type InvoiceResult = { ok: true; owned: true } | { ok: true; url: string 
 
 export type OpenResult = { ok: true; count: number } | { ok: false; error: string };
 
-function fileLabels(files: StoredFile[]): string[] {
+function fileLabels(files: StoredFile[], fallback: string[]): string[] {
+  if (fallback.length === 1) return [...fallback];
   const docs = files.filter((file) => file.kind === "document");
-  if (docs.length === 0) return [...FILE_CAPTIONS];
+  if (docs.length === 0) return [...(fallback.length ? fallback : FILE_CAPTIONS)];
   return docs.map((file, index) => file.caption || file.fileName || FILE_CAPTIONS[index] || "Файл");
 }
 
@@ -63,7 +68,7 @@ export async function openMiniSession(deps: MiniDeps, identity: WebAppIdentity):
         testMode: deps.testMode,
       }),
       owned,
-      files: fileLabels(files),
+      files: fileLabels(files, product.fileCaptions),
     });
   }
   const focus = parsed.productId ? getProduct(parsed.productId) : undefined;
@@ -115,6 +120,28 @@ export async function openInChat(
   if (!product || product.hidden) return { ok: false, error: "Этого продукта нет." };
   if (!(await deps.repo.hasActivePurchase(identity.id, product.id))) {
     return { ok: false, error: "Сначала оплати курс." };
+  }
+  if (product.delivery === "personal") {
+    deps.defer(
+      sendPersonalCopy(
+        {
+          repo: deps.repo,
+          io: deps.io,
+          now: deps.now,
+          notifyAdmin: async (text) => {
+            await deps.callTelegram("sendMessage", { chat_id: Number(deps.adminId), text }).catch(() => undefined);
+          },
+        },
+        identity.id,
+        product,
+      ).then(async (result) => {
+        if (result === "sent") return;
+        await deps
+          .callTelegram("sendMessage", { chat_id: identity.id, text: "Не получилось прислать архив. Напиши /paysupport." })
+          .catch(() => undefined);
+      }),
+    );
+    return { ok: true, count: 1 };
   }
   const docs = (await deps.repo.listProductFiles(product.id)).filter((file) => file.kind === "document");
   try {

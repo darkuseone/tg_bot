@@ -5,6 +5,7 @@ import { handleAppRequest } from "../src/mini-http";
 import { openInChat, openMiniSession, requestInvoice, type MiniDeps } from "../src/mini-api";
 import { readInitData } from "../src/webapp-auth";
 import { MemoryRepo } from "./memory-repo";
+import { FakeIO } from "./fake-io";
 
 const TOKEN = "test-token";
 const NOW = new Date("2026-10-31T00:00:00.000Z");
@@ -39,6 +40,8 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
       if (method === "createInvoiceLink") return "https://t.me/$invoice";
       return { message_id: 1 };
     },
+    io: new FakeIO(),
+    defer: () => undefined,
   };
 }
 
@@ -115,7 +118,8 @@ describe("mini app api", () => {
     const api = deps(repo, calls);
     const buyer = { id: 7, username: "buyer", firstName: "Покупатель", startParam: "tiktok" };
     const session = await openMiniSession(api, buyer);
-    expect(session.products[0]).toMatchObject({ id: "pixelverse", invoiceStars: 990, owned: false });
+    expect(session.products.find((p) => p.id === "pixelverse")).toMatchObject({ invoiceStars: 990, owned: false });
+    expect(session.products.find((p) => p.id === "toon")).toMatchObject({ invoiceStars: 999, owned: false });
     expect(repo.users.get(7)?.source).toBe("tiktok");
     const link = await requestInvoice(api, buyer, "pixelverse");
     expect(link).toEqual({ ok: true, url: "https://t.me/$invoice" });
@@ -165,8 +169,9 @@ describe("mini app api", () => {
     const identity = { id: 7, username: null, firstName: null, startParam: "pixelverse_youtube" };
     const session = await openMiniSession(deps(repo), identity);
     expect(session.focusProductId).toBe("pixelverse");
-    expect(session.products[0]?.owned).toBe(true);
-    expect(session.products[0]?.files).toEqual(["Курс"]);
+    const pixel = session.products.find((p) => p.id === "pixelverse");
+    expect(pixel?.owned).toBe(true);
+    expect(pixel?.files).toEqual(["Курс"]);
     expect(JSON.stringify(session)).not.toContain("secret-file");
     const opened = await openInChat(deps(repo, calls), identity, "pixelverse");
     expect(opened).toEqual({ ok: true, count: 1 });
