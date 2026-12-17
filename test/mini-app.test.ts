@@ -68,21 +68,25 @@ describe("mini app copy", () => {
 
   it("shows only visible courses with real prices and the approved course copy", () => {
     const catalog = publicCatalog();
-    expect(catalog.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
-    const pixel = catalog.products[0];
+    expect(catalog.products.map((product) => product.id)).toEqual(["toon", "pixelverse"]);
+    const pixel = catalog.products[1];
     expect(pixel).toMatchObject({ id: "pixelverse", priceStars: 990, name: "Pixel Verse" });
     expect(pixel?.subtitle).toBe("Мультстудия в кармане");
     expect(pixel?.modules).toHaveLength(10);
     const copy = JSON.stringify(pixel);
     expect(copy).toContain("Своя мультстудия с телефона или с компьютера");
-    expect(copy).toContain("Площадки платят по своим правилам: реклама в Shorts, Reels и TikTok");
+    expect(copy).toContain("Выплаты площадок");
     expect(copy).toContain("Я никогда не работал с ИИ — у меня получится?");
     expect(copy).toContain("Нет. Всё делается с телефона или с обычного ПК.");
     expect(catalog.terms).toContain("/paysupport");
     expect(catalog.brand.supportText).toContain("/paysupport");
-    const toon = catalog.products[1];
-    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Мульты с ИИ-ведущим", cover: "/media/toon-cover.jpg" });
-    expect(toon?.costsNote).toContain("anthropic.com/supported-countries");
+    const toon = catalog.products[0];
+    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Рисованные мульты с ведущим" });
+    expect(JSON.stringify(catalog)).not.toMatch(/supported-countries|Что понадобится|costs/);
+    for (const card of catalog.products) {
+      expect(card.audience?.length).toBeGreaterThan(2);
+      expect(card.money?.length).toBeGreaterThan(2);
+    }
     expect(JSON.stringify(catalog)).not.toMatch(/file_?id|fileId|wm\.json/i);
   });
 
@@ -113,7 +117,7 @@ describe("mini app api", () => {
     const api = deps(repo, calls);
     const buyer = { id: 7, username: "buyer", firstName: "Покупатель", startParam: "tiktok" };
     const session = await openMiniSession(api, buyer);
-    expect(session.products[0]).toMatchObject({ id: "pixelverse", invoiceStars: 990, owned: false });
+    expect(session.products.find((p) => p.id === "pixelverse")).toMatchObject({ invoiceStars: 990, owned: false });
     expect(repo.users.get(7)?.source).toBe("tiktok");
     const link = await requestInvoice(api, buyer, "pixelverse");
     expect(link).toEqual({ ok: true, url: "https://t.me/$invoice" });
@@ -171,8 +175,9 @@ describe("mini app api", () => {
     const identity = { id: 7, username: null, firstName: null, startParam: "pixelverse_youtube" };
     const session = await openMiniSession(deps(repo), identity);
     expect(session.focusProductId).toBe("pixelverse");
-    expect(session.products[0]?.owned).toBe(true);
-    expect(session.products[0]?.files).toEqual(["Курс"]);
+    const pixelState = session.products.find((p) => p.id === "pixelverse");
+    expect(pixelState?.owned).toBe(true);
+    expect(pixelState?.files).toEqual(["Курс"]);
     expect(JSON.stringify(session)).not.toContain("secret-file");
     const opened = await openInChat(deps(repo, calls), identity, "pixelverse");
     expect(opened).toEqual({ ok: true, count: 1 });
@@ -238,7 +243,7 @@ describe("mini app http", () => {
     expect(catalog?.status).toBe(200);
     const body = (await catalog?.json()) as { ok: boolean; products: { id: string }[] };
     expect(body.ok).toBe(true);
-    expect(body.products.map((product) => product.id)).toEqual(["pixelverse", "toon"]);
+    expect(body.products.map((product) => product.id)).toEqual(["toon", "pixelverse"]);
 
     const cover = await handleAppRequest(new Request("https://bot.example/media/pixelverse-cover.jpg"), hooks);
     expect(cover?.headers.get("content-type")).toBe("image/jpeg");

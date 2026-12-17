@@ -32,21 +32,6 @@ export const TOON_THANKS = `Готово! Добро пожаловать 🎬
 // Порядок здесь = порядок карточек в Mini App. Новый продукт: добавь объект сюда (hidden: true, пока не готов), витрину — в showcase.ts, файлы — /setfiles.
 const PRODUCTS: Product[] = [
   {
-    id: "pixelverse",
-    button: "👾 PIXEL VERSE",
-    title: "PIXEL VERSE · Мультстудия в кармане",
-    hidden: false,
-    priceStars: STAR_PRICE,
-    invoiceTitle: INVOICE_TITLE,
-    invoiceDescription: INVOICE_DESCRIPTION,
-    invoiceLabel: "Курс",
-    coverSlot: "pixelverse",
-    delivery: "files",
-    thanks: PIXEL_THANKS,
-    fileCaptions: FILE_CAPTIONS,
-    showcase: PIXELVERSE_SHOWCASE,
-  },
-  {
     id: "toon",
     button: "🎬 Мульты с ИИ-ведущим",
     title: "Мульты с ИИ-ведущим",
@@ -61,6 +46,21 @@ const PRODUCTS: Product[] = [
     thanks: TOON_THANKS,
     fileCaptions: ["Курс «Мульты с ИИ-ведущим» — RU + EN, шаблон, промпты"],
     showcase: AIHOST_SHOWCASE,
+  },
+  {
+    id: "pixelverse",
+    button: "👾 PIXEL VERSE",
+    title: "PIXEL VERSE · Мультстудия в кармане",
+    hidden: false,
+    priceStars: STAR_PRICE,
+    invoiceTitle: INVOICE_TITLE,
+    invoiceDescription: INVOICE_DESCRIPTION,
+    invoiceLabel: "Курс",
+    coverSlot: "pixelverse",
+    delivery: "files",
+    thanks: PIXEL_THANKS,
+    fileCaptions: FILE_CAPTIONS,
+    showcase: PIXELVERSE_SHOWCASE,
   },
 ];
 
