@@ -63,8 +63,8 @@ export const PIXELVERSE_SHOWCASE: Showcase = {
   name: "Pixel Verse",
   tagline: "Пиксельный сериал · RU",
   subtitle: "Мультстудия в кармане",
-  cover: "/media/pixelverse-card.jpg",
-  coverFocus: "center 30%",
+  cover: "/media/pixelverse-poster.jpg",
+  coverFocus: "center 6%",
   lead: "Полный курс от и до. Справится человек, который просто умеет пользоваться телефоном или компьютером и ни разу не работал с нейросетями.",
   highlights: [
     { title: "С нуля", note: "без рисования и кода" },
@@ -138,8 +138,8 @@ export const AIHOST_SHOWCASE: Showcase = {
   tagline: "Рисованный стиль · RU + EN",
   subtitle: "Свой ИИ-ведущий в каждом ролике",
   badge: "НОВЫЙ",
-  cover: "/media/toon-card.jpg",
-  coverFocus: "center 30%",
+  cover: "/media/toon-poster.jpg",
+  coverFocus: "center 6%",
   lead: "Пишешь тему в чат: «сделай ролик про Ригу». Claude собирает готовый мульт 9:16 со своим ведущим — от фактов до обложки: карандаш и акварель, голос, звук, субтитры.",
   highlights: [
     { title: "Любые темы", note: "города, еда, наука" },

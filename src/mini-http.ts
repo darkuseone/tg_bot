@@ -33,11 +33,11 @@ const MEDIA_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png
 const MEDIA = [
   "brand-cover.jpg",
   "marcus-photo.jpg",
-  "pixelverse-card.jpg",
+  "pixelverse-poster.jpg",
   "pixelverse-cover.jpg",
   "pixelverse-tv.jpg",
   "press-start-2p.woff2",
-  "toon-card.jpg",
+  "toon-poster.jpg",
   "toon-cover.jpg",
 ];
 for (const name of MEDIA) {
