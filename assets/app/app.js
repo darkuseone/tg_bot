@@ -1,4 +1,4 @@
-// Витрина «Кинозал». Всё содержимое приходит из /api/catalog (src/showcase.ts),
+// Витрина «Сочная». Всё содержимое приходит из /api/catalog (src/showcase.ts),
 // покупки и цена для покупателя — из /api/session. Вёрстку под новый курс править не нужно.
 
 const $ = (id) => document.getElementById(id);
@@ -142,7 +142,10 @@ function posterCard(product, index) {
   img.alt = "";
   img.loading = index === 0 ? "eager" : "lazy";
   if (product.coverFocus) img.style.objectPosition = product.coverFocus;
-  card.append(img, el("span", "shade"));
+  card.dataset.skin = product.skin || "base";
+  const art = el("span", "art");
+  art.append(img, el("span", "tint"));
+  card.append(art, el("span", "grain"));
   if (isOwned(product.id)) card.append(el("span", "badge owned", "КУПЛЕНО"));
   else if (product.badge) card.append(el("span", "badge", product.badge));
   const meta = el("span", "meta");
@@ -311,6 +314,7 @@ function openCourse(id, push) {
   const product = productById(id);
   if (!product) return;
   state.current = product;
+  document.documentElement.dataset.skin = product.skin || "base";
   renderCourse(product);
   home.hidden = true;
   course.hidden = false;
@@ -323,6 +327,7 @@ function openCourse(id, push) {
 
 function showHome() {
   state.current = null;
+  delete document.documentElement.dataset.skin;
   course.hidden = true;
   home.hidden = false;
   dock.hidden = true;
@@ -514,9 +519,13 @@ async function boot() {
       tg.onEvent("contentSafeAreaChanged", applyViewport);
     }
     try {
-      tg.setHeaderColor("#121110");
-      tg.setBackgroundColor("#121110");
-      if (typeof tg.setBottomBarColor === "function") tg.setBottomBarColor("#121110");
+      // Цвета шапки и низа Telegram берём из темы (app.css, --tg-top / --tg-bottom).
+      const css = getComputedStyle(document.documentElement);
+      const top = css.getPropertyValue("--tg-top").trim() || "#121110";
+      const bottom = css.getPropertyValue("--tg-bottom").trim() || top;
+      tg.setHeaderColor(top);
+      tg.setBackgroundColor(bottom);
+      if (typeof tg.setBottomBarColor === "function") tg.setBottomBarColor(bottom);
     } catch {
       /* older clients */
     }

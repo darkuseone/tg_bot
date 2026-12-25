@@ -47,7 +47,7 @@ function deps(repo: MemoryRepo, calls: { method: string; body: Record<string, un
 }
 
 describe("mini app copy", () => {
-  it("renders the Kinozal showcase from the catalog and keeps the page CSP-safe", () => {
+  it("renders the showcase from the catalog and keeps the page CSP-safe", () => {
     const html = readFileSync("assets/app/index.html", "utf8");
     const js = readFileSync("assets/app/app.js", "utf8");
     const css = readFileSync("assets/app/app.css", "utf8");
@@ -58,6 +58,10 @@ describe("mini app copy", () => {
     expect(css).toContain("/media/fonts/oswald-cyrillic.woff2");
     expect(css).toContain("/media/fonts/inter-cyrillic.woff2");
     expect(css).toContain("prefers-reduced-motion");
+    // Скины карточек и тема оболочки.
+    expect(css).toContain('[data-skin="toon"]');
+    expect(css).toContain('[data-skin="pixel"]');
+    expect(html).toMatch(/<html lang="ru" data-theme="[a-z]+">/);
     expect(js).toContain("/api/catalog");
     expect(js).toContain("openInvoice");
     expect(js).not.toContain("innerHTML");
@@ -81,7 +85,8 @@ describe("mini app copy", () => {
     expect(catalog.terms).toContain("/paysupport");
     expect(catalog.brand.supportText).toContain("/paysupport");
     const toon = catalog.products[0];
-    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Рисованные мульты с ведущим" });
+    expect(toon).toMatchObject({ id: "toon", priceStars: 999, name: "Рисованные мульты с ведущим", skin: "toon" });
+    expect(pixel).toMatchObject({ skin: "pixel" });
     expect(JSON.stringify(catalog)).not.toMatch(/supported-countries|Что понадобится|costs/);
     for (const card of catalog.products) {
       expect(card.audience?.length).toBeGreaterThan(2);

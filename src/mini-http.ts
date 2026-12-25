@@ -37,6 +37,7 @@ const MEDIA = [
   "pixelverse-cover.jpg",
   "pixelverse-tv.jpg",
   "press-start-2p.woff2",
+  "grain.png",
   "toon-neon.jpg",
   "toon-cover.jpg",
 ];

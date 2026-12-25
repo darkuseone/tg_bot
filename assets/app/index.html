@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="sunset">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#121110" />
+    <meta name="theme-color" content="#ff5a5f" />
     <title>Markus Brown</title>
     <link rel="preload" href="/media/fonts/oswald-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/media/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/app/app.css?v=kinozal-1" />
+    <link rel="preload" href="/media/press-start-2p.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/app/app.css?v=juicy-1" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
-    <div class="projector" aria-hidden="true"></div>
+    <div class="backdrop" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
     <main>
       <section id="home" class="view">
         <header class="bar">
@@ -44,6 +45,7 @@
       <section id="course" class="view" hidden>
         <div class="poster">
           <img class="poster-img" id="c-cover" alt="" />
+          <div class="poster-tint"></div>
           <div class="poster-fade"></div>
           <button type="button" class="back" id="back" aria-label="Назад">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -80,6 +82,6 @@
     </div>
 
     <p id="toast" class="toast" hidden role="status"></p>
-    <script src="/app/app.js?v=kinozal-1"></script>
+    <script src="/app/app.js?v=juicy-1"></script>
   </body>
 </html>
