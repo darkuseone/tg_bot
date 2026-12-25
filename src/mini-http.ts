@@ -40,6 +40,8 @@ const MEDIA = [
   "grain.png",
   "toon-neon.jpg",
   "toon-cover.jpg",
+  "toon-sunny.jpg",
+  "pixelverse-sunny.png",
 ];
 for (const name of MEDIA) {
   const ext = name.split(".").pop() ?? "";
