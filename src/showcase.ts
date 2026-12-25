@@ -1,4 +1,4 @@
-// Витрина Mini App в стиле «Кинозал».
+// Витрина Mini App: темы оболочки и скины карточек — в assets/app/app.css.
 // Всё, что видит покупатель в приложении, лежит здесь, а не в вёрстке.
 // Новый продукт: добавь его в catalog.ts и опиши витрину по образцу ниже.
 
@@ -33,6 +33,8 @@ export interface Showcase {
   cover: string;
   /** Какая часть картинки важнее, CSS object-position. */
   coverFocus?: string;
+  /** Оформление карточки и страницы курса из app.css: "toon", "pixel" или базовое, если не указано. */
+  skin?: "toon" | "pixel";
   lead: string;
   highlights: ShowcaseHighlight[];
   inside: ShowcaseItem[];
@@ -65,6 +67,7 @@ export const PIXELVERSE_SHOWCASE: Showcase = {
   subtitle: "Мультстудия в кармане",
   cover: "/media/pixelverse-neon.jpg",
   coverFocus: "center 12%",
+  skin: "pixel",
   lead: "Полный курс от и до. Справится человек, который просто умеет пользоваться телефоном или компьютером и ни разу не работал с нейросетями.",
   highlights: [
     { title: "С нуля", note: "без рисования и кода" },
@@ -140,6 +143,7 @@ export const AIHOST_SHOWCASE: Showcase = {
   badge: "НОВЫЙ",
   cover: "/media/toon-neon.jpg",
   coverFocus: "center 12%",
+  skin: "toon",
   lead: "Пишешь тему в чат: «сделай ролик про Ригу». Claude собирает готовый мульт 9:16 со своим ведущим — от фактов до обложки: карандаш и акварель, голос, звук, субтитры.",
   highlights: [
     { title: "Любые темы", note: "города, еда, наука" },
